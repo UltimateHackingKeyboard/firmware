@@ -700,7 +700,7 @@ index b5a0fdf..54829b2 100644
              return;
          }
          if (message.isSetup)
-@@ -360,6 +379,17 @@ void mcux_mac::process_ep_notification(const _usb_device_callback_message_struct
+@@ -360,6 +379,16 @@ void mcux_mac::process_ep_notification(const _usb_device_callback_message_struct
      {
          busy_flags_.clear(addr);
  
@@ -709,7 +709,6 @@ index b5a0fdf..54829b2 100644
 +            // cancelled transfer: a report that was handed to the controller
 +            // never reached the host (dropped)
 +            diag::record(diag::EP_ERROR, message.code, 0);
-+            c2usb_log("HID report dropped: EP %02x transfer cancelled\n", message.code);
 +        }
 +        else
 +        {
@@ -718,7 +717,7 @@ index b5a0fdf..54829b2 100644
          ep_transfer_complete(addr, transfer(message.buffer, cancelled ? 0 : message.length,
                                              not cancelled, ep_address_to_handle(addr)));
      }
-@@ -377,6 +407,7 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
+@@ -377,6 +406,7 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
      switch (message.code)
      {
      case kUSB_DeviceNotifyBusReset:
@@ -726,7 +725,7 @@ index b5a0fdf..54829b2 100644
          driver_.device_control(handle(), kUSB_DeviceControlSetDefaultStatus);
          bus_reset();
          control_ep_open();
-@@ -384,13 +415,16 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
+@@ -384,13 +414,16 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
  
  #if (defined(USB_DEVICE_CONFIG_LOW_POWER_MODE) && (USB_DEVICE_CONFIG_LOW_POWER_MODE > 0U))
      case kUSB_DeviceNotifySuspend:
@@ -743,7 +742,7 @@ index b5a0fdf..54829b2 100644
          set_power_state(power::state::L1_SLEEP);
          break;
  #endif
-@@ -404,9 +438,11 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
+@@ -404,9 +437,11 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
  
  #if USB_DEVICE_CONFIG_DETACH_ENABLE
      case kUSB_DeviceNotifyDetach:
@@ -755,7 +754,7 @@ index b5a0fdf..54829b2 100644
          set_power_state(power::state::L2_SUSPEND);
          break;
  #endif
-@@ -416,6 +452,7 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
+@@ -416,6 +451,7 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
  #endif
  #if (defined(USB_DEVICE_CONFIG_ERROR_HANDLING) && (USB_DEVICE_CONFIG_ERROR_HANDLING > 0U))
      case kUSB_DeviceNotifyError:
@@ -892,12 +891,11 @@ index 2560522..5d17368 100644
  
          if (info.setup or (info.data and (dir == direction::OUT)))
          {
-@@ -794,6 +841,12 @@ void udc_mac::process_ep_event(net_buf* buf)
+@@ -794,6 +841,11 @@ void udc_mac::process_ep_event(net_buf* buf)
          if (info.err != 0)
          {
              LOG_ERR("EP %x error:%d", info.ep, info.err);
 +            diag::record(diag::EP_ERROR, info.ep, info.err);
-+            c2usb_log("HID report dropped: EP %02x transfer error %d\n", info.ep, info.err);
 +        }
 +        else
 +        {
@@ -905,7 +903,7 @@ index 2560522..5d17368 100644
          }
          for (uint8_t i = 0; i < ep_bufs_.size(); ++i)
          {
-@@ -919,10 +972,12 @@ usb::result udc_mac::ep_transfer(const transfer& xfer, usb::direction dir)
+@@ -919,10 +971,12 @@ usb::result udc_mac::ep_transfer(const transfer& xfer, usb::direction dir)
  
      if ((dir == direction::IN) and (power_state() != power::state::L0_ON))
      {
@@ -918,7 +916,7 @@ index 2560522..5d17368 100644
          return result::device_or_resource_busy;
      }
  
-@@ -933,6 +988,7 @@ usb::result udc_mac::ep_transfer(const transfer& xfer, usb::direction dir)
+@@ -933,6 +987,7 @@ usb::result udc_mac::ep_transfer(const transfer& xfer, usb::direction dir)
      auto ret = udc_ep_enqueue(dev_, buf);
      if (ret != 0)
      {
@@ -926,7 +924,7 @@ index 2560522..5d17368 100644
          busy_flags_.clear(addr);
      }
      return usb::result(ret);
-@@ -1021,4 +1077,10 @@ bool udc_mac::setup_test_mode(uint8_t mode_selector)
+@@ -1021,4 +1076,10 @@ bool udc_mac::setup_test_mode(uint8_t mode_selector)
      return ret == 0;
  }
  
