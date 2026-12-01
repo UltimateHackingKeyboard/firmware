@@ -210,7 +210,9 @@ int main(void)
             // Looks like a crash.
             StateWormhole.persistStatusBuffer = true;
             MacroStatusBuffer_Validate();
-            Trace_Print(LogTarget_ErrorBuffer, "Looks like your uhk60 crashed.");
+            log_target_t logTarget = LogTarget_ErrorBuffer;
+            Trace_Print(logTarget, "Looks like your uhk60 crashed.");
+            Trace_PrintUhk60ReasonRegisters(DEVICE_ID, logTarget);
             MacroStatusBuffer_InitFromWormhole();
         }
         StateWormhole_Clean();
