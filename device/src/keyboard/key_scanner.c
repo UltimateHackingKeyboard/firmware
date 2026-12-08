@@ -262,7 +262,7 @@ static void scanAllKeys(bool testKeys) {
             if (keyStateBuffer[targetIndex] != keyState) {
                 somethingChanged = true;
                 keyStateBuffer[targetIndex] = keyState;
-                // reportChange(targetIndex, keyState);
+                reportChange(targetIndex, keyState);
             }
         }
         gpio_pin_set_dt(&rows[rowId], 0);
