@@ -29,6 +29,7 @@
 #include "keyboard/leds.h"
 #include "test_suite/test_hooks.h"
 #include "macros/debug_commands.h"
+#include "timer.h"
 
 // Thread definitions
 
@@ -75,12 +76,16 @@ static void scanAllKeys(bool testKeys);
 
 ATTR_UNUSED static void reportChange(uint8_t sourceIndex, bool active) {
     uint8_t slotId = DEVICE_IS_UHK80_LEFT ? SlotId_LeftKeyboardHalf : SlotId_RightKeyboardHalf;
-    uint8_t keyId = KeyLayout_Uhk80_to_Uhk60[slotId][sourceIndex];
+    uint8_t keyId = KeyLayout_Uhk80_to_Universal[slotId][sourceIndex];
     const char* abbrev = MacroKeyIdParser_KeyIdToAbbreviation(slotId*64 + keyId);
+    static uint32_t lastTime = 0;
+    uint32_t currentTime = Timer_GetCurrentTime();
+    uint32_t delta = currentTime - lastTime;
+    lastTime = currentTime;
     if (active) {
-        Log("%s   down\n", abbrev);
+        Log("%s   down +%dms\n", abbrev, delta);
     } else {
-        Log("  %s up\n", abbrev);
+        Log("  %s up   +%dms\n", abbrev, delta);
     }
 }
 
