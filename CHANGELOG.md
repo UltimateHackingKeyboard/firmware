@@ -10,7 +10,7 @@ and this project adheres to the [UHK Versioning](VERSIONING.md) conventions.
 
 Device Protocol: 4.21.0 | Module Protocol: 4.3.0 | Dongle Protocol: 2.0.0 | User Config: 15.1.0 | Hardware Config: 1.0.0 | Smart Macros: 4.1.0
 
-- Upgrade nrf sdk (v3.3.0 -> v3.4.1).
+- Upgrade nrf sdk (v3.3.0 -> v3.4.2).
 - Upgrade c2usb.
 - Fix: Don't complain about baud rate settings commands on uhk80. `SMARTMACROS:PATCH`
 - Fix: a skipped notify no longer replaces the notification on screen. Broken since 16.2.0. `SMARTMACROS:PATCH`
@@ -19,10 +19,10 @@ Device Protocol: 4.21.0 | Module Protocol: 4.3.0 | Dongle Protocol: 2.0.0 | User
 - Fix: hanging bluetooth connections; rework how ... reports are delivered and retried.
 - Fix: improve behavior towards hosts that use the keyboard interface only (boot loaders, BIOS, text consoles).
 - Add angle offset to modules: `USERCONFIG:MINOR`
-  - Add `set module.MODULEID.angle <degrees offset (FLOAT)>`. `USERCONFIG:MINOR`
+  - Add `set module.MODULEID.angle <degrees offset (FLOAT)>`. `SMARTMACROS:MINOR`
 - Allow configuring touchpad drag behavior: `USERCONFIG:MINOR`
-  - Add `set module.touchpad.dragStyle { tapAndHold | doubleTapAndHold | eitherTapAndHold | none }` `USERCONFIG:MINOR`
-  - Add `set module.touchpad.doubleTapAndHold.timeout <0-65535 (INT)>` `USERCONFIG:MINOR`
+  - Add `set module.touchpad.dragStyle { tapAndHold | doubleTapAndHold | eitherTapAndHold | none }`. `SMARTMACROS:MINOR`
+  - Add `set module.touchpad.doubleTapAndHold.timeout <0-65535 (INT)>`. `SMARTMACROS:MINOR`
 - Accept ble connections of already-bonded devices in factory mode.
 
 ## [18.0.5] - 2026-11-12
