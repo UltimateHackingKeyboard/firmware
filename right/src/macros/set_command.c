@@ -1107,7 +1107,6 @@ static macro_variable_t root(parser_context_t* ctx, set_command_action_t action)
     else if (ConsumeToken(ctx, "uiStyle")) {
         return uiStyle(ctx, action);
     }
-#ifndef __ZEPHYR__
     else if (ConsumeToken(ctx, "i2cBaudRate")) {
         if (action == SetCommandAction_Read) {
             return intVar(Cfg.I2cBaudRate);
@@ -1118,9 +1117,10 @@ static macro_variable_t root(parser_context_t* ctx, set_command_action_t action)
             return noneVar();
         }
         Cfg.I2cBaudRate = baudRate;
+#ifndef __ZEPHYR__
         ChangeI2cBaudRate(baudRate);
-    }
 #endif
+    }
     else if (ConsumeToken(ctx, "emergencyKey")) {
         ASSIGN_NO_LIMITS(key_state_t*, noneVar,, Cfg.EmergencyKey, Utils_KeyIdToKeyState(Macros_ConsumeInt(ctx)));
     }
