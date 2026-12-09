@@ -214,13 +214,18 @@ void Macros_DumpDiagnostics(void)
 #endif
 }
 
+static void rebootPreservingStatusBuffer(const char* reason)
+{
+    Trace_Print(LogTarget_Uart | LogTarget_ErrorBuffer, reason);
+    StateWormhole.persistStatusBuffer = true;
+    Reboot(false);
+}
+
 void Macros_RecoverDiagnostics(void)
 {
     Macros_ProcessClearStatusCommand(true);
     Macros_DumpDiagnostics();
-    Trace_Print(LogTarget_Uart | LogTarget_ErrorBuffer, "Diagnostics reboot.");
-    StateWormhole.persistStatusBuffer = true;
-    Reboot(false);
+    rebootPreservingStatusBuffer("UsbDiag reboot.");
 }
 
 macro_result_t Macros_ProcessDiagnoseCommand(parser_context_t* ctx)
@@ -248,6 +253,8 @@ macro_result_t Macros_ProcessDiagnoseCommand(parser_context_t* ctx)
             }
         }
         PostponerExtended_ResetPostponer();
+    } else if (ConsumeToken(ctx, "reboot")) {
+        rebootPreservingStatusBuffer("Recovery reboot.");
     }
 
     return MacroResult_Finished;

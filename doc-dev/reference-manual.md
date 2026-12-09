@@ -312,7 +312,7 @@ COMMAND = statsActiveMacros
 COMMAND = statsRecordKeyTiming
 COMMAND = statsVariables
 COMMAND = statsBattery
-COMMAND = diagnose { usb | logic }
+COMMAND = diagnose { usb | logic | reboot }
 COMMAND = panic
 COMMAND = freeze
 COMMAND = trace
@@ -470,8 +470,11 @@ Advertising is not controlled explicitly. UHK advertises for the current host co
 - `statsActiveKeys` will output all active keys and their states (into the buffer).
 - `statsActiveMacros` will output all active macros (into the buffer).
 - `statsRecordKeyTiming` will write timing information of pressed and released keys into status buffer until invoked again.
-- `diagnose` will deactivate all keys and macros and print diagnostic information into the status buffer.
-- `set emergencyKey KEYID` will make the one key be ignored by postponing mechanisms. `diagnose` command on such key can be used to recover keyboard from conditions like infinite postponing loop...
+- `diagnose`:
+  - `usb` clears the status buffer, dumps USB diagnostics into it and reboots the keyboard, to recover from USB issues.
+  - `reboot` only reboots the keyboard, preserving the current status buffer. Useful for retrieving the buffer when a crash left USB unusable. The preserved buffer is reported as a crash after boot.
+  - `logic` prints layer stack, active keys, postponer stack and active macros into the status buffer, then releases all keys (except the invoking one) and resets the postponer.
+- `set emergencyKey KEYID` will make the one key be ignored by postponing mechanisms. `diagnose logic` command on such key can be used to recover keyboard from conditions like infinite postponing loop...
 - `set recoveryKey KEYID` designates a key that is handled directly in the right half's key scanner. When pressed, it dumps USB diagnostics and reboots the keyboard, so it works even when the main event loop is stuck. The key has to be bound in the right half; 255 (default) disables it.
 
 ### Delays

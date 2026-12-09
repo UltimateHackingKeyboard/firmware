@@ -94,7 +94,7 @@ void c2usb_log(const char *fmt, ...) {
     REENTRANCY_GUARD_BEGIN;
     EXPAND_STRING(buffer);
 
-    LogConstantTo(DEVICE_ID, LogTarget_Uart, buffer);
+    LogConstantTo(DEVICE_ID, LogTarget_Uart | LogTarget_ErrorBuffer, buffer);
 
     REENTRANCY_GUARD_END;
 }
