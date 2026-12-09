@@ -6,6 +6,25 @@ All notable changes to this project will be documented in this file.
 The format is loosely based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to the [UHK Versioning](VERSIONING.md) conventions.
 
+## [18.1.0] - 2026-12-09
+
+Device Protocol: 4.21.0 | Module Protocol: 4.3.0 | Dongle Protocol: 2.0.0 | User Config: 15.1.0 | Hardware Config: 1.0.0 | Smart Macros: 4.1.0
+
+- Upgrade nrf sdk (v3.3.0 -> v3.4.1).
+- Upgrade c2usb.
+- Fix: Don't complain about baud rate settings commands on uhk80. `SMARTMACROS:PATCH`
+- Fix: a skipped notify no longer replaces the notification on screen. Broken since 16.2.0. `SMARTMACROS:PATCH`
+- Fix: connect/disconnect-related bluetooth crash, via the sdk update.
+- Fix: keyboard not going to sleep while its host is unreachable.
+- Fix: hanging bluetooth connections; rework how ... reports are delivered and retried.
+- Fix: improve behavior towards hosts that use the keyboard interface only (boot loaders, BIOS, text consoles).
+- Add angle offset to modules: `USERCONFIG:MINOR`
+  - Add `set module.MODULEID.angle <degrees offset (FLOAT)>`. `USERCONFIG:MINOR`
+- Allow configuring touchpad drag behavior: `USERCONFIG:MINOR`
+  - Add `set module.touchpad.dragStyle { tapAndHold | doubleTapAndHold | eitherTapAndHold | none }` `USERCONFIG:MINOR`
+  - Add `set module.touchpad.doubleTapAndHold.timeout <0-65535 (INT)>` `USERCONFIG:MINOR`
+- Accept ble connections of already-bonded devices in factory mode.
+
 ## [18.0.5] - 2026-11-12
 
 Device Protocol: 4.21.0 | Module Protocol: 4.3.0 | Dongle Protocol: 2.0.0 | User Config: 15.0.0 | Hardware Config: 1.0.0 | Smart Macros: 4.0.2
