@@ -317,7 +317,7 @@ COMMAND = trace
 COMMAND = setStatus STRING
 COMMAND = clearStatus
 COMMAND = set emergencyKey KEYID
-COMMAND = set recoveryKey KEYID
+COMMAND = set recoveryKey {KEYID | none}
 COMMAND = validateMacros
 COMMAND = resetConfiguration
 COMMAND = set leds.alwaysOn BOOL
@@ -473,7 +473,7 @@ Advertising is not controlled explicitly. UHK advertises for the current host co
   - `reboot` only reboots the keyboard, preserving the current status buffer. Useful for retrieving the buffer when a crash left USB unusable. The preserved buffer is reported as a crash after boot.
   - `logic` prints layer stack, active keys, postponer stack and active macros into the status buffer, then releases all keys (except the invoking one) and resets the postponer.
 - `set emergencyKey KEYID` will make the one key be ignored by postponing mechanisms. `diagnose logic` command on such key can be used to recover keyboard from conditions like infinite postponing loop...
-- `set recoveryKey KEYID` designates a key that is handled directly in the right half's key scanner. When pressed, it dumps USB diagnostics and reboots the keyboard, so it works even when the main event loop is stuck. The key has to be bound in the right half; 255 (default) disables it.
+- `set recoveryKey {KEYID | none}` designates a key that is handled directly in the right half's key scanner. When pressed, it dumps USB diagnostics and reboots the keyboard, so it works even when the main event loop is stuck. The key has to be bound in the right half; `none` or 255 (default) disables it.
 
 ### Delays
 
