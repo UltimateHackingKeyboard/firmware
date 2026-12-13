@@ -1,0 +1,42 @@
+From: Benedek Kupper <kupper.benedek@gmail.com>
+Date: Thu, 3 Dec 2026 22:40:54 +0100
+Subject: [PATCH] drivers: udc: nrf: don't hang on disable while the bus is
+ suspended
+
+When the total DMA byte count is odd, disabling starts a 1-byte DMA to
+even it out, and busy-waits for its completion. While the bus is
+suspended the USBD is in low power and the DMA does not run, so the
+wait never ends. Called from a cooperative thread, as by c2usb's
+udc_mac, it starves the whole system.
+
+Seen on nRF52840: closing a configured c2usb device while the host had
+the bus suspended hung the device in nrf_usbd_legacy_disable().
+Leaving low power (LOWPOWER ForceNormal) first did not make the DMA
+complete, nor raise EVENTCAUSE.READY.
+
+Bound the wait, and keep the odd count when the DMA did not complete,
+so a later disable on an active bus evens it out. Re-enabling after the
+skipped DMA was seen to enumerate and work.
+---
+diff --git a/drivers/usb/udc/udc_nrf.c b/drivers/usb/udc/udc_nrf.c
+index deb0ea8901e..7908ee8d381 100644
+--- a/drivers/usb/udc/udc_nrf.c
++++ b/drivers/usb/udc/udc_nrf.c
+@@ -909,10 +909,15 @@ static void nrf_usbd_legacy_disable(void)
+ 		 */
+ 		NRF_USBD->EVENTS_ENDEPIN[0] = 0;
+ 		usbd_ep_dma_start(NRF_USBD_COMMON_EPIN0, (uint32_t)&m_dma_odd, 1);
+-		while (!NRF_USBD->EVENTS_ENDEPIN[0]) {
++		/* The DMA does not run while the USBD is in low power (a suspended
++		 * bus): don't wait for it forever, try again at the next disable.
++		 */
++		if (WAIT_FOR(NRF_USBD->EVENTS_ENDEPIN[0] != 0, 1000, k_busy_wait(1))) {
++			m_dma_odd = 0;
++		} else {
++			LOG_WRN("DMA to even out the byte count did not complete");
+ 		}
+ 		NRF_USBD->EVENTS_ENDEPIN[0] = 0;
+-		m_dma_odd = 0;
+ 	}
+ 	NRF_USBD->ENABLE = 0;
+ 	usbd_dma_pending_clear();

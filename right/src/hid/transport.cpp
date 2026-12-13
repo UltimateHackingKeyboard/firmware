@@ -244,14 +244,6 @@ static ble_session *currentHostBleSession()
     struct bt_conn *conn = currentHostBleConn();
     return conn ? ble_session::lookup_by_conn(conn) : nullptr;
 }
-
-// A notification carries at most MTU - 3 bytes. The payload may start with a report ID that isn't
-// sent, so this errs towards "doesn't fit".
-static bool fitsBleMtu(size_t payloadSize)
-{
-    struct bt_conn *conn = currentHostBleConn();
-    return conn && payloadSize + 3 <= bt_gatt_get_mtu(conn);
-}
 #endif
 
 extern "C" void Hid_UpdateKeyboardProtocol()
@@ -416,9 +408,8 @@ extern "C" errno_t Hid_SendKeyboardReport(const hid_keyboard_report_t *report)
     errno_t err = sendToSink(sink, &UsbSemaphore.keyboard, keyboard_app::usb_handle().session(), payload, rawBytes(report), true);
 
 #if DEVICE_IS_UHK80_RIGHT
-    // -ENOMEM also means that the ATT buffer pool is empty; only an MTU too small for NKRO
-    // (seen on Android) calls for the fallback.
-    if (sink == ReportSink_BleHid && err == -ENOMEM && !fitsBleMtu(payload.size())) {
+    // -EMSGSIZE: the MTU is too small for NKRO (seen on Android).
+    if (sink == ReportSink_BleHid && err == -EMSGSIZE) {
         LOG_WRN("keyboard NKRO mode fails, falling back to 6KRO");
 
         keyboard_buffer.reset_to(hid::protocol::REPORT, rollover_t::ROLLOVER_6_KEY);

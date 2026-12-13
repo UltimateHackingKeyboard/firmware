@@ -4,6 +4,7 @@ manifest:
       url-base: https://github.com/nxp-mcuxpresso
     - name: IntergatedCircuits
       url-base: https://github.com/IntergatedCircuits
+  group-filter: [-zephyr, -freertos]
   self:
     path: firmware
     west-commands: scripts/west_commands.yml

@@ -3,9 +3,7 @@
 extern "C" {
 #include "hid/transport.h"
 #include "utils.h"
-#if __has_include(<zephyr/sys/printk.h>)
-    #include <zephyr/sys/printk.h>
-#endif
+#include <zephyr/sys/printk.h>
 }
 
 void ble_session::set_report(hid::report::type type, const std::span<const uint8_t> &data)
@@ -38,9 +36,7 @@ void ble_session::set_report(hid::report::type type, const std::span<const uint8
             UsbProtocolHandler(out_buffer_.payload.data(), in_buffer_.payload.data());
 
             if (auto err = send_report(&in_buffer_); err != c2usb::result::ok) {
-#if __has_include(<zephyr/sys/printk.h>)
                 printk("Command response failed to send (%d)\n", std::bit_cast<int>(err));
-#endif
             }
             break;
         }

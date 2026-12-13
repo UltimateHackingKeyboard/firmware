@@ -120,7 +120,16 @@ void keyboard_session::set_report(hid::report::type type, const std::span<const 
         return;
     }
 
-    keyboard_leds_changed_callback(*this);
+    auto expected_size = protocol() == hid::protocol::BOOT ? sizeof(leds_boot_report)
+                                                            : sizeof(leds_report);
+    if ((data.size() == expected_size) &&
+        ((protocol() == hid::protocol::BOOT) || (leds_report::ID == 0) ||
+            (data.front() == leds_report::ID))) {
+        if (data.data() != leds_buffer_.data()) {
+            ::memcpy(leds_buffer_.data(), data.data(), data.size());
+        }
+        keyboard_leds_changed_callback(*this);
+    }
 
     // always keep receiving new reports
     // if the report data is processed immediately, the same buffer can be used
