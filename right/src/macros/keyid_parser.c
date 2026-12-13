@@ -39,6 +39,7 @@ static const lookup_record_t lookup_table[] = {
         {"a", 78},
         {"apostropheAndQuote", 20},
         {"b", 89},
+        {"backslashAndPipe", 14},
         {"backspace", 6},
         {"c", 87},
         {"capsLock", 77},
