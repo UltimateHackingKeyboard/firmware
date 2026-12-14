@@ -219,7 +219,9 @@ static errno_t sendUsb(hid::session *session, std::span<const uint8_t> payload, 
             UsbSemaphore_Release(st, SemaphoreRelease_Delivered);
             err = 0;
         } else {
-            err = dropIfBusDown(session->send_report(payload).to_int(), st);
+            // c2usb would accept the report on a suspended bus and deliver it at resume.
+            errno_t ret = UsbState_HostIsSuspended ? -ENETDOWN : session->send_report(payload).to_int();
+            err = dropIfBusDown(ret, st);
         }
     }
     return err;
