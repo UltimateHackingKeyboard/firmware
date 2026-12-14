@@ -1129,13 +1129,16 @@ static macro_variable_t root(parser_context_t* ctx, set_command_action_t action)
             return intVar(Cfg.RecoveryKey);
         }
         CTX_COPY(argCtx, *ctx);
-        uint8_t keyId = Macros_TryConsumeKeyId(ctx);
-        if (keyId == 255) {
+        bool isNone = ConsumeToken(ctx, "none");
+        uint8_t keyId = isNone ? 255 : Macros_TryConsumeKeyId(ctx);
+        // 255 is also the parser's failure value; a numeric 255 is told apart by having consumed input
+        bool decoded = isNone || (ctx->at != argCtx.at && !Macros_ParserError);
+        if (!decoded) {
             Macros_ReportErrorPos(ctx, "Failed to decode keyId.");
             return noneVar();
         }
         if (keyId != 255 && keyId >= MAX_KEY_COUNT_PER_MODULE) {
-            Macros_ReportErrorTok(&argCtx, "recoveryKey has to be bound in the right half (or 255 to disable):");
+            Macros_ReportErrorTok(&argCtx, "recoveryKey has to be bound in the right half (or none to disable):");
             return noneVar();
         }
         if (Macros_DryRun) {
