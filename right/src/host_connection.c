@@ -151,6 +151,7 @@ void HostConnections_SelectPreviousActiveConnection(void) {
 }
 
 void HostConnections_SelectLastConnection(void) {
+    printk("SwitchHost last: last %d, current %d\n", LastHostConnectionId, CurrentHostConnectionId);
     if (LastHostConnectionId != ConnectionId_Invalid) {
         selectConnection(LastHostConnectionId);
     }

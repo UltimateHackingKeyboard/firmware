@@ -377,6 +377,8 @@ void Connections_MoveConnection(uint8_t peerId, connection_id_t oldConnectionId,
     bool isOldCurrent = oldConnectionId == CurrentHostConnectionId;
     bool isNewCurrent = newConnectionId == CurrentHostConnectionId;
 
+    LOG_INF("MoveConnection: peer %d, %d -> %d, current %d, last %d", peerId, oldConnectionId, newConnectionId, CurrentHostConnectionId, LastHostConnectionId);
+
     // Save both connection states
     uint8_t oldPeerId = Connections[oldConnectionId].peerId;
     connection_state_t oldState = Connections[oldConnectionId].state;
@@ -507,6 +509,7 @@ static void switchOver(connection_id_t connectionId, bool explicitlySelected) {
     }
 
     updateLastConnection(CurrentHostConnectionId, connectionId);
+    LOG_INF("Switchover: %d -> %d, last %d, explicit %d", CurrentHostConnectionId, connectionId, LastHostConnectionId, explicitlySelected);
 
     CurrentHostConnectionId = connectionId;
     currentHostConnectionIsExplicit = explicitlySelected;
