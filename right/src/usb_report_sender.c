@@ -66,9 +66,9 @@ void UsbReportSender_RequestStateResend(void) {
 }
 
 // No host takes the report and retrying won't change it; the current state is sent once a host is
-// up, see UsbReportSender_RequestStateResend.
+// up, see UsbReportSender_RequestStateResend. -EACCES: the BLE link is not secure (yet).
 static bool isHostGone(int err) {
-    return err == -ENETDOWN || err == -ECONNRESET || err == -ENOTCONN || err == -EPIPE || err == -EHOSTUNREACH;
+    return err == -ENETDOWN || err == -ECONNRESET || err == -ENOTCONN || err == -EPIPE || err == -EHOSTUNREACH || err == -EACCES;
 }
 
 // Should we resend, or give up?
