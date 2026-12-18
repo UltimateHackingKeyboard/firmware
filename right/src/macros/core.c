@@ -481,13 +481,11 @@ uint8_t initMacro(
         S->ms.currentMacroStartTime = S->ms.currentMacroStartTime;
         S->ms.secondaryRoleState = S->ms.secondaryRoleState;
         S->ms.isDoubletap = S->ms.isDoubletap;
-        S->ms.chordActivationId = S->ms.chordActivationId;
     }
     else {
         S->ms.currentMacroStartTime = CurrentPostponedTime;
         if (keyState != NULL) {
             S->ms.isDoubletap = KeyHistory_WasLastDoubletap();
-            S->ms.chordActivationId = KeyHistory_GetChordActivationIdOfLastAction(); // returns invalid id if it was not a chord.
         }
     }
 

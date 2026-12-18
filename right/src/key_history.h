@@ -22,7 +22,6 @@ void KeyHistory_RecordRelease(const key_state_t *keyState);
 // Querying data
 bool KeyHistory_WasLastDoubletap();
 bool KeyHistory_WasLastMultitap();
-uint8_t KeyHistory_GetChordActivationIdOfLastAction();
 uint32_t KeyHistory_GetLastActivationTime();
 
 

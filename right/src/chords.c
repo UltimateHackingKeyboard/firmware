@@ -17,22 +17,12 @@ typedef enum {
 } chord_search_result_t;
 
 chord_def_t Chords[MAX_CHORDS_COUNT];
-uint8_t ChordCount = 0;
-uint8_t NextActivationId = CHORDS_INVALID_ACTIVATION_ID + 1;
-
-// Not sure how nice or not this is.  I like named parameters rather than just true/false in calls.
-// I also don't like the all-caps of macros, this C doesn't have consexpr, and I don't know if global consts will get optimized.
-typedef enum {
-    KeyReleased = false,
-    KeyPressed = true,
-} key_pressed_state_t;
+uint8_t Chords_Count = 0;
 
 static struct {
     const key_state_t *initialKey;
     uint32_t pressTime;
     uint32_t releaseTime;
-    uint8_t unrollingKeysCount;
-    chord_def_t *unrollingChord;
 } ResolutionState;
 
 static inline void sortKeys(chord_keys_t keys, uint8_t keyCount)
@@ -69,7 +59,7 @@ uint8_t findUsedKeys(chord_keys_t unusedKeys, uint8_t keyCount, const chord_def_
 }
 
 void handleUpdateKeysOfDeletedChordOnLayer(layer_id_t layer, chord_keys_t keys, uint8_t keyCount) {
-    for (uint8_t i = 0; i < ChordCount; ++i) {
+    for (uint8_t i = 0; i < Chords_Count; ++i) {
         if (Chords[i].layer < layer) continue;
         if (Chords[i].layer > layer && Chords[i].layer != LayerId_None) continue;
         if ((keyCount = findUsedKeys(keys, keyCount, &Chords[i])) == 0) break;
@@ -134,13 +124,13 @@ bool Chords_TryAddChord(layer_id_t layer, chord_keys_t keys, uint8_t keyCount, k
     // Find a spot
     uint8_t i = 0;
     int16_t chordCmp = 1; // Initialize to not zero to not overwrite first on empty list
-    while (i < ChordCount && (chordCmp = compareToChord(&Chords[i], layer, keyCount, keys)) < 0) {++i;}
+    while (i < Chords_Count && (chordCmp = compareToChord(&Chords[i], layer, keyCount, keys)) < 0) {++i;}
 
     if (chordCmp == 0) {
         // We already have the chord, erase or update, depending on provided action
         if (action->type == KeyActionType_None) {
             // Erase the chord
-            memmove(&Chords[i], &Chords[i + 1], sizeof(chord_def_t) * (--ChordCount - i));
+            memmove(&Chords[i], &Chords[i + 1], sizeof(chord_def_t) * (--Chords_Count - i));
             handleUpdateKeysOfDeletedChord(layer, keys, keyCount);
             return true;
         }
@@ -155,14 +145,14 @@ bool Chords_TryAddChord(layer_id_t layer, chord_keys_t keys, uint8_t keyCount, k
     }
 
     // Check if there is room if we're not removing a chord
-    if (action->type != KeyActionType_None && ChordCount >= MAX_CHORDS_COUNT) {
+    if (action->type != KeyActionType_None && Chords_Count >= MAX_CHORDS_COUNT) {
         // No room
         return false;
     }
 
     // We do not have the chord, but we know where to put it now
     // Insert the chord.
-    memmove(&Chords[i + 1], &Chords[i], sizeof(chord_def_t) * (ChordCount++ - i));
+    memmove(&Chords[i + 1], &Chords[i], sizeof(chord_def_t) * (Chords_Count++ - i));
     chord_def_t *chord = &Chords[i];
     memcpy(chord->keys, keys, MAX_CHORD_KEYS);
     chord->keyCount = keyCount;
@@ -192,7 +182,7 @@ static bool isPartialOfChord(const chord_def_t *large, chord_keys_t keys, uint8_
 }
 
 // Again linear search, not binary
-chord_search_result_t searchForChordAction(chord_def_t **out_matchedChord, layer_id_t layer, chord_keys_t keys, uint8_t keyCount, bool noPartial)
+chord_search_result_t searchForChordAction(const chord_def_t **out_matchedChord, layer_id_t layer, chord_keys_t keys, uint8_t keyCount, bool noPartial)
 {
     sortKeys(keys, keyCount);
 
@@ -203,7 +193,7 @@ chord_search_result_t searchForChordAction(chord_def_t **out_matchedChord, layer
     while (true) {
         // First maybe find the chord
         if ( !matched ) {
-            for (; i < ChordCount; ++i) {
+            for (; i < Chords_Count; ++i) {
                 int16_t chordCmp = compareToChord(&Chords[i], layer, keyCount, keys);
                 if (chordCmp < 0) continue;
                 if (chordCmp == 0) {
@@ -226,11 +216,11 @@ chord_search_result_t searchForChordAction(chord_def_t **out_matchedChord, layer
         // Now iterate until we get to the longer chords in the layer because
         // we want to see if there are potential matches in them
         if ( !noPartial && !partialMatched ) {
-            while (i < ChordCount && Chords[i].layer == layer && Chords[i].keyCount == keyCount) {++i;}
+            while (i < Chords_Count && Chords[i].layer == layer && Chords[i].keyCount == keyCount) {++i;}
 
             // i is now at the first longer chord in the layer, or the first key in another layer, on at list's end
             // Now we look for potential matches with more keys
-            while (i < ChordCount && Chords[i].layer == layer) {
+            while (i < Chords_Count && Chords[i].layer == layer) {
                 if (isPartialOfChord(&Chords[i++], keys, keyCount)) {
                     // If we have a partial chord
                     partialMatched = true;
@@ -248,37 +238,12 @@ chord_search_result_t searchForChordAction(chord_def_t **out_matchedChord, layer
 }
 
 void Chords_ResetChords() {
-    ChordCount = 0;
-}
-
-bool setKeyHoldingChord(chord_def_t *chord, uint8_t keyId, key_pressed_state_t pressed) {
-    for (uint8_t i = 0; i < chord->keyCount; ++i) {
-        if (chord->keys[i] == keyId) {
-            if (pressed) chord->pressedStates |= 1 << i;
-            else chord->pressedStates &= ~(1 << i);
-
-            return true;
-        }
-    }
-    return false;
+    Chords_Count = 0;
 }
 
 chord_resolution_t Chords_Driver(key_state_t *keyState, layer_id_t layer, const chord_def_t **out_matchedChord)
 {
     const uint8_t thisKeyId = Utils_KeyStateToKeyId(keyState);
-    if (KeyState_ActivatedNow(keyState) && ResolutionState.unrollingKeysCount > 0) {
-        --ResolutionState.unrollingKeysCount;
-        *out_matchedChord = ResolutionState.unrollingChord;
-        setKeyHoldingChord(ResolutionState.unrollingChord, thisKeyId, KeyPressed);
-        keyState->isHoldingChord = true;
-        // We set the chord action.  This allows the effect of keys to linger until release.
-        // We do block the initial activation trigger for all but the last key to prevent some macro issues.
-        // The explanation is at the end of the function.
-        if (!ResolutionState.unrollingKeysCount == 0) {
-            keyState->previous = true;
-        }
-        return ChordResolution_Resolved;
-    }
     if (Cfg.Chords_MinimumIdleTime + KeyHistory_GetLastActivationTime() > CurrentPostponedTime) {
         return ChordResolution_Failed;
     }
@@ -310,8 +275,7 @@ chord_resolution_t Chords_Driver(key_state_t *keyState, layer_id_t layer, const 
 
     const bool pressIntervalIsOver = ResolutionState.pressTime + Cfg.Chords_Timeout <= Timer_GetCurrentTime();
 
-    chord_def_t * matchedChord = NULL;
-    chord_search_result_t searchRes = searchForChordAction(&matchedChord, layer, pressedKeys, keyCount, pressIntervalIsOver || hasDuplicate);
+    chord_search_result_t searchRes = searchForChordAction(out_matchedChord, layer, pressedKeys, keyCount, pressIntervalIsOver || hasDuplicate);
 
     if (searchRes & ChordSearch_Partial) {
         // There is an unhandled edge case here:  If two chords are defined, one being a subset of the other, the smaller one cannot trigger instantly,
@@ -330,83 +294,9 @@ chord_resolution_t Chords_Driver(key_state_t *keyState, layer_id_t layer, const 
     keyState->previous = false;
 
     if (searchRes & ChordSearch_Exact) {
-        *out_matchedChord = matchedChord;
-        // Check that next acitvation id does not collide with an existing one since we use the activationId to identify chords.
-        // Collision can cause the following
-        //  - Chord activated macro checks for release may use the wrong chord and be incorrect
-        //  - If colliding chords share keyIds, one will not be registered as released until pressed and released again
-        // Maybe not worth the cost?  It's highly unlikely and currently only affects macro checks for release if a macro is kept active for more than 60 chord presses.
-        bool collision;
-        do {
-            collision = false;
-            if (NextActivationId == CHORDS_INVALID_ACTIVATION_ID) ++NextActivationId;
-            for (uint8_t i = 0; i < ChordCount; ++i) {
-                if (Chords[i].activationId == NextActivationId) {
-                    if (++NextActivationId == CHORDS_INVALID_ACTIVATION_ID) {
-                        ++NextActivationId;
-                    }
-                    // Recheck from begining
-                    collision = true;
-                }
-            }
-        } while (collision);
-
-        matchedChord->activationId = NextActivationId++;
-        matchedChord->pressedStates = 0;
-        setKeyHoldingChord(matchedChord, thisKeyId, KeyPressed);
-        keyState->isHoldingChord = true;
-        if (Cfg.Chords_ApplicationType == ChordApplicationType_LeadingKey) {
-            PostponerExtended_ConsumePendingKeypresses(keyCount - 1);
-        }
-        else if (Cfg.Chords_ApplicationType == ChordApplicationType_AllKeys) {
-            // Do not fake the activation on the first key, but rather on the last.
-            // This is to prevent the following issues in macros:
-            //  - activateKeyPostponed with prepend or consumePending would modify the roll-out
-            //  - the rest of the chord waiting on the queue before being rolled out could cause issues with commands using the queue, such as `ifSecondary`
-            // We are still hypothetically vulnerable to other macros using those commands, but that's highly unlikely, as those commands would
-            // likely be used while postponeKeys is active, meaning we would not be resolving anyway.
-            keyState->previous = true;
-            ResolutionState.unrollingKeysCount = keyCount - 1;
-            ResolutionState.unrollingChord = matchedChord;
-        }
+        PostponerExtended_ConsumePendingKeypresses(keyCount - 1);
         return ChordResolution_Resolved;
     }
 
     return ChordResolution_Failed;
-}
-
-void Chords_KeyReleased(const key_state_t *keyState)
-{
-    for (uint8_t i = 0; i < ChordCount; ++i) {
-        if (Chords[i].pressedStates == 0) continue;
-        if (setKeyHoldingChord(&Chords[i], Utils_KeyStateToKeyId(keyState), KeyReleased) ) {
-            if (Chords[i].pressedStates == 0) {
-                Chords[i].activationId = 0;
-            }
-            return;
-        }
-    }
-}
-
-bool Chords_IsChordActivationActive(uint8_t activationId, bool checkPostponer)
-{
-    if (activationId == CHORDS_INVALID_ACTIVATION_ID) {
-        return false;
-    }
-    for (uint8_t i = 0; i < ChordCount; ++i) {
-        if (Chords[i].activationId == activationId) {
-            for (uint8_t j = 0; j < Chords[i].keyCount; ++j) {
-                if (Chords[i].pressedStates & (1 << j)) {
-                    const key_state_t * const keyState = Utils_KeyIdToKeyState(Chords[i].keys[j]);
-                    // Since we catch releases, if it's active, it's still the same activation.
-                    // Check keystate because releases are registered after macro has it's go, so otherwise,
-                    // release would not get registered for the key which applied the macro.
-                    if (KeyState_Active(keyState) && (!checkPostponer || !PostponerQuery_IsKeyReleased(keyState))) {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    return false;
 }

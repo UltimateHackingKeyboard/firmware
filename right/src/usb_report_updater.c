@@ -829,10 +829,6 @@ static void updateActionStates() {
                 ApplyKeyAction(keyState, cachedAction, &NativeKeyboardReports);
 
                 if (KeyState_DeactivatedNow(keyState)) {
-                    if (keyState->isHoldingChord) {
-                        Chords_KeyReleased(keyState);
-                        keyState->isHoldingChord = false;
-                    }
                     KeyHistory_RecordRelease(keyState);
                     keyState->secondaryState = SecondaryRoleState_DontKnowYet;
                 }

@@ -281,7 +281,6 @@ const config_t DefaultCfg = (config_t){
         .ChordingDelay = 0,
         .Chords_Timeout = 75,
         .Chords_MinimumIdleTime = 70,
-        .Chords_ApplicationType = ChordApplicationType_LeadingKey,
         .BatteryStationaryMode = false,
 #ifdef __ZEPHYR__
         .I2cBaudRate = 0,

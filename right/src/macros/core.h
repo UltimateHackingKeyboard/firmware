@@ -6,7 +6,6 @@
     #include <stdint.h>
     #include <stdbool.h>
     #include "attributes.h"
-    #include "chords.h"
     #include "key_action.h"
     #include "key_states.h"
     #include "str_utils.h"
@@ -150,7 +149,6 @@
             uint8_t oneShot : 2;
             bool macroInterrupted : 1;
             uint8_t keyActivationId: 4;
-            uint8_t chordActivationId: CHORDS_ACTIVATIONID_SIZE;
             // TODO: refactor macroSleeping, macroBroken and macroPlaying into a single state?
             bool macroSleeping : 1;
             bool macroBroken : 1;
