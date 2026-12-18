@@ -249,6 +249,10 @@ static macro_variable_t moduleSpeed(parser_context_t* ctx, set_command_action_t 
     else if (ConsumeToken(ctx, "swapAxes")) {
         ASSIGN_BOOL(module->swapAxes);
     }
+    else if (ConsumeToken(ctx, "angle")) {
+        DEFINE_FLOAT_LIMITS(-180.0f, 180.0f);
+        ASSIGN_FLOAT(module->angle);
+    }
     else if (ConsumeToken(ctx, "invertScrollDirection")) {
         Macros_ReportWarn("Command deprecated. Please, replace invertScrollDirection by invertScrollDirectionY.", ConsumedToken(ctx), ConsumedToken(ctx));
         ASSIGN_BOOL(module->invertScrollDirectionY);
@@ -283,6 +287,20 @@ static macro_variable_t module(parser_context_t* ctx, set_command_action_t actio
     else if (ConsumeToken(ctx, "holdContinuationTimeout") && moduleId == ModuleId_TouchpadRight) {
         DEFINE_INT_LIMITS(0, 65535);
         ASSIGN_INT(Cfg.HoldContinuationTimeout);
+    }
+    else if (ConsumeToken(ctx, "dragStyle") && moduleId == ModuleId_TouchpadRight) {
+        DEFINE_NONE_LIMITS();
+        ASSIGN_CUSTOM(int32_t, intVar, Cfg.TouchpadDragStyle, ConsumeTouchpadDragStyle(ctx));
+    }
+    else if (ConsumeToken(ctx, "doubleTapAndHold") && moduleId == ModuleId_TouchpadRight) {
+        ConsumeUntilDot(ctx);
+        if (ConsumeToken(ctx, "timeout")) {
+            DEFINE_INT_LIMITS(0, 65535);
+            ASSIGN_INT(Cfg.TouchpadDoubleTapAndHoldTimeout);
+        }
+        else {
+            Macros_ReportErrorTok(ctx, "Parameter not recognized:");
+        }
     }
     else {
         return moduleSpeed(ctx, action, module, moduleId);
@@ -528,7 +546,6 @@ static macro_variable_t backlightStrategy(parser_context_t* ctx, set_command_act
     }
 
     Ledmap_SetLedBacklightingMode(res);
-    EventVector_Set(EventVector_LedMapUpdateNeeded);
     return noneVar();
 }
 
@@ -597,7 +614,6 @@ static macro_variable_t constantRgb(parser_context_t* ctx, set_command_action_t 
 
         Cfg.LedMap_ConstantRGB = rgb;
         Ledmap_SetLedBacklightingMode(BacklightingMode_ConstantRGB);
-        EventVector_Set(EventVector_LedMapUpdateNeeded);
 
         return noneVar();
     }
@@ -1178,7 +1194,6 @@ static macro_variable_t root(parser_context_t* ctx, set_command_action_t action)
     else if (ConsumeToken(ctx, "uiStyle")) {
         return uiStyle(ctx, action);
     }
-#ifndef __ZEPHYR__
     else if (ConsumeToken(ctx, "i2cBaudRate")) {
         if (action == SetCommandAction_Read) {
             return intVar(Cfg.I2cBaudRate);
@@ -1189,9 +1204,10 @@ static macro_variable_t root(parser_context_t* ctx, set_command_action_t action)
             return noneVar();
         }
         Cfg.I2cBaudRate = baudRate;
+#ifndef __ZEPHYR__
         ChangeI2cBaudRate(baudRate);
-    }
 #endif
+    }
     else if (ConsumeToken(ctx, "emergencyKey")) {
         ASSIGN_NO_LIMITS(key_state_t*, noneVar,, Cfg.EmergencyKey, Utils_KeyIdToKeyState(Macros_ConsumeInt(ctx)));
     }
@@ -1200,13 +1216,16 @@ static macro_variable_t root(parser_context_t* ctx, set_command_action_t action)
             return intVar(Cfg.RecoveryKey);
         }
         CTX_COPY(argCtx, *ctx);
-        uint8_t keyId = Macros_TryConsumeKeyId(ctx);
-        if (keyId == 255) {
+        bool isNone = ConsumeToken(ctx, "none");
+        uint8_t keyId = isNone ? 255 : Macros_TryConsumeKeyId(ctx);
+        // 255 is also the parser's failure value; a numeric 255 is told apart by having consumed input
+        bool decoded = isNone || (ctx->at != argCtx.at && !Macros_ParserError);
+        if (!decoded) {
             Macros_ReportErrorPos(ctx, "Failed to decode keyId.");
             return noneVar();
         }
         if (keyId != 255 && keyId >= MAX_KEY_COUNT_PER_MODULE) {
-            Macros_ReportErrorTok(&argCtx, "recoveryKey has to be bound in the right half (or 255 to disable):");
+            Macros_ReportErrorTok(&argCtx, "recoveryKey has to be bound in the right half (or none to disable):");
             return noneVar();
         }
         if (Macros_DryRun) {

@@ -20,6 +20,7 @@
 #include "timer.h"
 #include <zephyr/logging/log.h>
 #include "usb_state.h"
+#include "usb_semaphore.h"
 #include "bt_manager.h"
 
 LOG_MODULE_REGISTER(Conn, LOG_LEVEL_INF);
@@ -143,6 +144,7 @@ void Connections_ResetWatermarks(connection_id_t connectionId) {
 
     Connections[connectionId].watermarks.txIdx = 0;
     Connections[connectionId].watermarks.rxIdx = 255;
+    Connections[connectionId].watermarks.rxIdxValid = false;
 }
 
 void Connections_ReportState(connection_id_t connectionId) {
@@ -167,6 +169,10 @@ void Connections_SetState(connection_id_t connectionId, connection_state_t state
 
         Connections_ResetWatermarks(connectionId);
 
+        if (state == ConnectionState_Disconnected) {
+            UsbSemaphore_ReleaseConnection(connectionId);
+        }
+
         if (Connections_Target(connectionId) == ConnectionTarget_Host && DEVICE_IS_UHK80_RIGHT) {
             Connections_HandleSwitchover(connectionId, false);
             // Connections_HandleSwitchover calls DeviceState_Update for us
@@ -176,6 +182,9 @@ void Connections_SetState(connection_id_t connectionId, connection_state_t state
 
         if (connectionId == CurrentHostConnectionId) {
             WIDGET_REFRESH(&TargetWidget);
+            if (state == ConnectionState_Ready) {
+                EventScheduler_Schedule(Timer_GetCurrentTime(), EventSchedulerEvent_ResendUsbState, "current host ready");
+            }
         }
     }
 }
@@ -368,6 +377,8 @@ void Connections_MoveConnection(uint8_t peerId, connection_id_t oldConnectionId,
     bool isOldCurrent = oldConnectionId == CurrentHostConnectionId;
     bool isNewCurrent = newConnectionId == CurrentHostConnectionId;
 
+    LOG_INF("MoveConnection: peer %d, %d -> %d, current %d, last %d", peerId, oldConnectionId, newConnectionId, CurrentHostConnectionId, LastHostConnectionId);
+
     // Save both connection states
     uint8_t oldPeerId = Connections[oldConnectionId].peerId;
     connection_state_t oldState = Connections[oldConnectionId].state;
@@ -498,6 +509,7 @@ static void switchOver(connection_id_t connectionId, bool explicitlySelected) {
     }
 
     updateLastConnection(CurrentHostConnectionId, connectionId);
+    LOG_INF("Switchover: %d -> %d, last %d, explicit %d", CurrentHostConnectionId, connectionId, LastHostConnectionId, explicitlySelected);
 
     CurrentHostConnectionId = connectionId;
     currentHostConnectionIsExplicit = explicitlySelected;
@@ -510,6 +522,7 @@ static void switchOver(connection_id_t connectionId, bool explicitlySelected) {
 
     Hid_UpdateKeyboardProtocol();
     Hid_UpdateKeyboardLedsState();
+    EventScheduler_Schedule(Timer_GetCurrentTime(), EventSchedulerEvent_ResendUsbState, "host switch");
 
     WIDGET_REFRESH(&TargetWidget);
     // The advertising icon depends on the current connection's type.

@@ -4,6 +4,7 @@
 #include "usb_semaphore.h"
 #include "usb_report_sender.h"
 #include "usb_report_updater.h"
+#include "atomicity.h"
 #include "timer.h"
 #include "power_mode.h"
 #include "event_scheduler.h"
@@ -50,39 +51,86 @@ void UsbSemaphore_Clear(void) {
     UsbSemaphore.mouse.inFlight = false;
 }
 
-void UsbSemaphore_Release(report_send_state_t* st) {
-    if (st == &UsbSemaphore.keyboard) {
-        DEBUG_KEY_LIFE(delivered);
-    }
+static bool resendsOnTimeout(const report_send_state_t* st) {
+    return st->sink != ReportSink_BleHid;
+}
 
-    st->switchActiveReport();
-    st->retries = 0;
+void UsbSemaphore_Take(report_send_state_t* st, report_sink_t sink, uint8_t connectionId) {
+    st->sink = sink;
+    st->connectionId = connectionId;
+    st->sentTime = Timer_GetCurrentTime();
+    // Last, so that a late callback of the previous send can't match the new target.
+    st->inFlight = true;
+}
+
+bool UsbSemaphore_Release(report_send_state_t* st, semaphore_release_t how) {
+    // In one step, so that a report is released only once, whoever gets here first.
+    DISABLE_IRQ();
+    bool wasInFlight = st->inFlight;
+    bool delivered = wasInFlight && how == SemaphoreRelease_Delivered;
     st->inFlight = false;
-    UsbReportSender_GivenUp = false;
-    if (DEVICE_IS_MASTER) {
-        EventScheduler_Schedule(Timer_GetCurrentTime(), EventSchedulerEvent_Postponer, "Usb semaphore released. Recalculate throttle delay.");
+    if (delivered) {
+        st->switchActiveReport();
+        st->retries = 0;
+    }
+    ENABLE_IRQ();
+
+    if (delivered) {
+        if (st == &UsbSemaphore.keyboard) {
+            DEBUG_KEY_LIFE(delivered);
+        }
+        if (DEVICE_IS_MASTER) {
+            EventScheduler_Schedule(Timer_GetCurrentTime(), EventSchedulerEvent_Postponer, "Usb semaphore released. Recalculate throttle delay.");
+        }
+    }
+    return wasInFlight;
+}
+
+static void releaseIf(report_send_state_t* st, bool condition, semaphore_release_t how) {
+    if (condition) {
+        UsbSemaphore_Release(st, how);
     }
 }
 
+void UsbSemaphore_ClearSink(report_sink_t sink) {
+    releaseIf(&UsbSemaphore.keyboard, UsbSemaphore.keyboard.sink == sink, SemaphoreRelease_Undelivered);
+    releaseIf(&UsbSemaphore.controls, UsbSemaphore.controls.sink == sink, SemaphoreRelease_Undelivered);
+    releaseIf(&UsbSemaphore.mouse, UsbSemaphore.mouse.sink == sink, SemaphoreRelease_Undelivered);
+}
+
+void UsbSemaphore_ReleaseConnection(uint8_t connectionId) {
+    releaseIf(&UsbSemaphore.keyboard, UsbSemaphore.keyboard.connectionId == connectionId, SemaphoreRelease_Delivered);
+    releaseIf(&UsbSemaphore.controls, UsbSemaphore.controls.connectionId == connectionId, SemaphoreRelease_Delivered);
+    releaseIf(&UsbSemaphore.mouse, UsbSemaphore.mouse.connectionId == connectionId, SemaphoreRelease_Delivered);
+}
+
 // NOTE: if we retry too soon, we might get a double report confirmation, confirming this report and the next one, which would make us loose the next one if its transport failes. Low probability in practice.
-bool UsbSemaphore_RecalculateIsReady(void) {
-    if (UsbSemaphore_AnyInFlight() && CurrentPowerMode <= PowerMode_LastAwake) {
-        if (Timer_GetElapsedTime(&UpdateUsbReports_LastUpdateTime) < USB_SEMAPHORE_TIMEOUT) {
-            return false;
+// Returns true while the report still blocks sending.
+static bool recalculateReport(report_send_state_t* st) {
+    bool blocks = false;
+    if (st->inFlight) {
+        if (Timer_GetElapsedTime(&st->sentTime) < USB_SEMAPHORE_TIMEOUT) {
+            blocks = true;
+        } else if (resendsOnTimeout(st)) {
+            UsbReportSender_Fail(st, -ETIMEDOUT, false);
+        } else if (Timer_GetElapsedTime(&st->sentTime) >= USB_SEMAPHORE_STALL_TIMEOUT) {
+            if (UsbSemaphore_Release(st, SemaphoreRelease_Undelivered)) {
+                UsbReportSender_TearDownStalledLink(st);
+            }
         } else {
-            if (UsbSemaphore.keyboard.inFlight) {
-                UsbSemaphore.keyboard.inFlight = false;
-                UsbReportSender_ResendOrGiveUp(&UsbSemaphore.keyboard, -ETIMEDOUT, false);
-            }
-            if (UsbSemaphore.controls.inFlight) {
-                UsbSemaphore.controls.inFlight = false;
-                UsbReportSender_ResendOrGiveUp(&UsbSemaphore.controls, -ETIMEDOUT, false);
-            }
-            if (UsbSemaphore.mouse.inFlight) {
-                UsbSemaphore.mouse.inFlight = false;
-                UsbReportSender_ResendOrGiveUp(&UsbSemaphore.mouse, -ETIMEDOUT, false);
-            }
+            blocks = true;
         }
     }
-    return true;
+    return blocks;
+}
+
+bool UsbSemaphore_RecalculateIsReady(void) {
+    bool ready = true;
+    if (UsbSemaphore_AnyInFlight() && CurrentPowerMode <= PowerMode_LastAwake) {
+        bool keyboardBlocks = recalculateReport(&UsbSemaphore.keyboard);
+        bool controlsBlocks = recalculateReport(&UsbSemaphore.controls);
+        bool mouseBlocks = recalculateReport(&UsbSemaphore.mouse);
+        ready = !keyboardBlocks && !controlsBlocks && !mouseBlocks;
+    }
+    return ready;
 }

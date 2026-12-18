@@ -3,9 +3,7 @@
 extern "C" {
 #include "hid/transport.h"
 #include "utils.h"
-#if __has_include(<zephyr/sys/printk.h>)
-    #include <zephyr/sys/printk.h>
-#endif
+#include <zephyr/sys/printk.h>
 }
 
 void ble_session::set_report(hid::report::type type, const std::span<const uint8_t> &data)
@@ -38,9 +36,7 @@ void ble_session::set_report(hid::report::type type, const std::span<const uint8
             UsbProtocolHandler(out_buffer_.payload.data(), in_buffer_.payload.data());
 
             if (auto err = send_report(&in_buffer_); err != c2usb::result::ok) {
-#if __has_include(<zephyr/sys/printk.h>)
                 printk("Command response failed to send (%d)\n", std::bit_cast<int>(err));
-#endif
             }
             break;
         }
@@ -116,23 +112,23 @@ std::span<const uint8_t> ble_session::get_report(
     }
 }
 
-void ble_session::report_sent(const std::span<const uint8_t> &data)
+void ble_session::send_report_callback(hid::report::selector select, c2usb::result result)
 {
     if (protocol() == hid::protocol::BOOT) {
-        keyboard_report_sent_callback(*this);
+        keyboard_report_sent_callback(*this, result.to_int());
     } else {
-        switch (data.front()) {
-        case keys_6kro_report::selector().id():
-        case keys_nkro_report::selector().id():
-            keyboard_report_sent_callback(*this);
+        switch (select) {
+        case keys_6kro_report::selector():
+        case keys_nkro_report::selector():
+            keyboard_report_sent_callback(*this, result.to_int());
             break;
-        case mouse_report::selector().id():
-            mouse_report_sent_callback(*this);
+        case mouse_report::selector():
+            mouse_report_sent_callback(*this, result.to_int());
             break;
-        case controls_report::selector().id():
-            controls_report_sent_callback(*this);
+        case controls_report::selector():
+            controls_report_sent_callback(*this, result.to_int());
             break;
-        case command_session::report_in::selector().id():
+        case command_session::report_in::selector():
             break;
         default:
             break;

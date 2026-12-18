@@ -1,6 +1,7 @@
 extern "C" {
 #include "debug.h"
 #include "device.h"
+#include "event_scheduler.h"
 #include "key_states.h"
 #include "logger.h"
 #include "power_mode.h"
@@ -11,7 +12,6 @@ extern "C" {
 #include "user_logic.h"
 #ifdef __ZEPHYR__
     #include "device_state.h"
-    #include <nrfx_power.h>
     #include <zephyr/kernel.h>
 #else
     #include "buspal/bus_pal_hardware.h"
@@ -19,21 +19,20 @@ extern "C" {
 #endif
 }
 #ifdef __ZEPHYR__
-    #include "port/zephyr/udc_mac.hpp"
+    #include "usb/df/vendor/zephyr/udc_mac.hpp"
 #else
-    #include "port/nxp/mcux_mac.hpp"
+    #include "usb/df/vendor/nxp/mcux_mac.hpp"
 #endif
 #include "command_app.hpp"
 #include "controls_app.hpp"
 #include "keyboard_app.hpp"
 #include "mouse_app.hpp"
 #include "usb/df/class/hid.hpp"
+#include "usb/df/config_factory.hpp"
 #include "usb/df/device.hpp"
 #include "usb/df/vendor/microsoft/os_extension.hpp"
 #include "usb/df/vendor/microsoft/xinput.hpp"
-#include <magic_enum.hpp>
-
-using namespace magic_enum::bitwise_operators;
+#include <magic_enum/magic_enum.hpp>
 
 static uint8_t usb_serial_number[5]{};
 
@@ -88,62 +87,68 @@ struct usb_manager {
 
         device_.set_config(base_config);
         device_.open();
+        UsbState_SetHostSuspended(mac_.power_state() == usb::power::state::L2_SUSPEND);
     }
 
-    usb_manager()
-    {
-        device_.set_power_event_delegate([](usb::df::device &dev, usb::df::device::event ev) {
-            using event = enum usb::df::device::event;
-            if ((ev & event::POWER_STATE_CHANGE) != event::NONE) {
-                switch (dev.power_state()) {
-                case usb::power::state::L2_SUSPEND:
-#if DEVICE_IS_UHK60
-                    if (dev.configured()) {
-                        UsbState_SetHostSuspended(true);
-                    }
-#else
-                    UsbState_SetHostSuspended(true);
-#endif
-                    break;
-                case usb::power::state::L0_ON:
-                    UsbState_SetHostSuspended(false);
-                    break;
-                case usb::power::state::L3_OFF:
-                    // Detached - there is no host to be suspended. Leaving the flag set
-                    // would make it stale until the next enumeration, which only stays
-                    // harmless as long as every reader also checks UsbState_TransportUp.
-                    UsbState_SetHostSuspended(false);
-                    break;
-                default:
-                    break;
-                }
-            }
-            if ((ev & event::CONFIGURATION_CHANGE) != event::NONE) {
-                // reset the semaphore on USB configuration or reset
-                UsbSemaphore_Clear();
+    usb_manager() = default;
 
+    static void power_state_cbk(usb::df::device &dev, usb::df::device::event ev)
+    {
+        using event = enum usb::df::device::event;
+        if ((ev & event::POWER_STATE_CHANGE) != event::NONE) {
+            switch (dev.power_state()) {
+            case usb::power::state::L2_SUSPEND:
+#if DEVICE_IS_UHK60
                 if (dev.configured()) {
-                    // A host that just selected a configuration is awake and listening.
-                    // Reconfiguration also clears the host's remote wakeup arming, so a
-                    // stale suspended state here would make USB_RemoteWakeup() fail with
-                    // EPERM indefinitely.
-                    UsbState_SetHostSuspended(false);
+                    UsbState_SetHostSuspended(true);
                 }
+#else
+                UsbState_SetHostSuspended(true);
+#endif
+                break;
+            case usb::power::state::L0_ON:
+                UsbState_SetHostSuspended(false);
+                if (dev.configured()) {
+
+                    // After our own remote wakeup the bus counts as awake at once, with the waking key still down.
+                    EventScheduler_Schedule(
+                        Timer_GetCurrentTime() + 1000, EventSchedulerEvent_ResendUsbState, "usb awake");
+                }
+                break;
+            case usb::power::state::L3_OFF:
+                // Detached - there is no host to be suspended. Leaving the flag set
+                // would make it stale until the next enumeration, which only stays
+                // harmless as long as every reader also checks UsbState_TransportUp.
+                UsbState_SetHostSuspended(false);
+                break;
+            default:
+                break;
             }
-        });
+        }
+        if ((ev & event::CONFIGURATION_CHANGE) != event::NONE) {
+            // reset the semaphore on USB configuration or reset
+            UsbSemaphore_ClearSink(ReportSink_Usb);
+
+            if (dev.configured()) {
+                // A host that just selected a configuration is awake and listening.
+                // Reconfiguration also clears the host's remote wakeup arming, so a
+                // stale suspended state here would make USB_RemoteWakeup() fail with
+                // EPERM indefinitely.
+                UsbState_SetHostSuspended(false);
+            }
+        }
     }
 
 #ifdef __ZEPHYR__
-    usb::zephyr::udc_mac mac_{DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)), 256,
-        (nrfx_power_usbstatus_get() == NRFX_POWER_USB_STATE_CONNECTED)
-            ? usb::power::state::L2_SUSPEND
-            : usb::power::state::L3_OFF};
+    usb::df::zephyr::udc_mac mac_{DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)), 256};
 #else
     std::array<uint8_t, 128> ctrl_buffer;
     usb::df::nxp::mcux_mac mac_{usb::df::nxp::mcux_mac::khci(ctrl_buffer)};
 #endif
     usb::df::microsoft::alternate_enumeration<usb::speeds(usb::speed::FULL)> ms_enum_{};
-    usb::df::device_instance<usb::speeds(usb::speed::FULL)> device_{mac_, product_info, ms_enum_};
+    usb::df::device_instance<usb::speeds(usb::speed::FULL)> device_{
+        mac_, product_info, ms_enum_,
+        usb::df::device::power_event_delegate::create<power_state_cbk>()};
 };
 
 #ifndef __ZEPHYR__
@@ -178,8 +183,10 @@ extern "C" void USB_Reconfigure()
 extern "C" bool USB_RemoteWakeup()
 {
     auto err = usb_manager::instance().device().remote_wakeup();
-    if (err.to_int() == -1 /* not permitted; treat it as awake */) {
-        UsbState_SetHostSuspended(false);
+    if (err.to_int() == -1 /* not permitted */) {
+        if (usb_manager::mac().power_state() == usb::power::state::L0_ON) {
+            UsbState_SetHostSuspended(false);
+        }
         LogInf("USB: remote wakeup not permitted, usb suspended: %d\n", UsbState_HostIsSuspended);
     } else if (err != usb::result::ok) {
         LogErr("USB: remote wakeup request failed: %d\n", err.to_int());
