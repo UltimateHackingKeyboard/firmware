@@ -109,8 +109,10 @@ struct usb_manager {
             case usb::power::state::L0_ON:
                 UsbState_SetHostSuspended(false);
                 if (dev.configured()) {
+
+                    // After our own remote wakeup the bus counts as awake at once, with the waking key still down.
                     EventScheduler_Schedule(
-                        Timer_GetCurrentTime(), EventSchedulerEvent_ResendUsbState, "usb awake");
+                        Timer_GetCurrentTime() + 1000, EventSchedulerEvent_ResendUsbState, "usb awake");
                 }
                 break;
             case usb::power::state::L3_OFF:
