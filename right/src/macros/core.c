@@ -478,9 +478,9 @@ uint8_t initMacro(
     S->ms.parentMacroSlot = parentMacroSlot;
     S->ms.isFirstCommand = true;
     if (parentState != NULL) {
-        S->ms.currentMacroStartTime = S->ms.currentMacroStartTime;
-        S->ms.secondaryRoleState = S->ms.secondaryRoleState;
-        S->ms.isDoubletap = S->ms.isDoubletap;
+        S->ms.currentMacroStartTime = parentState->ms.currentMacroStartTime;
+        S->ms.secondaryRoleState = parentState->ms.secondaryRoleState;
+        S->ms.isDoubletap = parentState->ms.isDoubletap;
     }
     else {
         S->ms.currentMacroStartTime = CurrentPostponedTime;

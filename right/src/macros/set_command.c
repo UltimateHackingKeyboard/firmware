@@ -918,7 +918,7 @@ static macro_variable_t chordAction(parser_context_t* ctx, set_command_action_t 
     }
 
     if (!Chords_TryAddChord(layerId, keys, keyCount, &chordAction)) {
-        Macros_ReportErrorPos(ctx, "Could not add chords, no more free chord slots.");
+        Macros_ReportErrorPos(ctx, "Could not add chords, no more free chord slots?");
     }
 
     return noneVar();
