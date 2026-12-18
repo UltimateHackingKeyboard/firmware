@@ -828,11 +828,10 @@ static void updateActionStates() {
                 ApplyKeyAction(keyState, cachedAction, &NativeKeyboardReports);
 
                 if (KeyState_DeactivatedNow(keyState)) {
-                    // I kind of want to only trigger chord releases for chord-holding keys.
-                    // It's safe as it is, but it is not exactly free if there are chords.
-                    // Maybe grab a bit in the keyState for isHoldingChord?
-                    // I could also get rid of the need to do this by storing activationIds for the holding keys, costing memory per chord.
-                    Chords_KeyReleased(keyState);
+                    if (keyState->isHoldingChord) {
+                        Chords_KeyReleased(keyState);
+                        keyState->isHoldingChord = false;
+                    }
                     KeyHistory_RecordRelease(keyState);
                     keyState->secondaryState = SecondaryRoleState_DontKnowYet;
                 }

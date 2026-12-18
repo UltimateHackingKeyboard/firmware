@@ -270,10 +270,11 @@ chord_resolution_t Chords_Driver(key_state_t *keyState, layer_id_t layer, const 
         --ResolutionState.unrollingKeysCount;
         *out_matchedChord = ResolutionState.unrollingChord;
         setKeyHoldingChord(ResolutionState.unrollingChord, thisKeyId, KeyPressed);
-        // Since the chord is unrolling, initial action on the keystroke should already have taken effect on the first key.
-        // We set the chord action, but block the initial effect.  This allows the effect of keys to linger until release.
-        // Except with macros, where we specifically want the initial effect on the last key.
-        if ( !(ResolutionState.unrollingKeysCount == 0 && ResolutionState.unrollingChord->action.type == KeyActionType_PlayMacro) ) {
+        keyState->isHoldingChord = true;
+        // We set the chord action.  This allows the effect of keys to linger until release.
+        // We do block the initial activation trigger for all but the last key to prevent some macro issues.
+        // The explanation is at the end of the function.
+        if (!ResolutionState.unrollingKeysCount == 0) {
             keyState->previous = true;
         }
         return ChordResolution_Resolved;
@@ -353,19 +354,19 @@ chord_resolution_t Chords_Driver(key_state_t *keyState, layer_id_t layer, const 
         matchedChord->activationId = NextActivationId++;
         matchedChord->pressedStates = 0;
         setKeyHoldingChord(matchedChord, thisKeyId, KeyPressed);
+        keyState->isHoldingChord = true;
         if (Cfg.Chords_ApplicationType == ChordApplicationType_LeadingKey) {
             PostponerExtended_ConsumePendingKeypresses(keyCount - 1);
+            PostponerCore_PrependKeyEvent()
         }
         else if (Cfg.Chords_ApplicationType == ChordApplicationType_AllKeys) {
-            if (matchedChord->action.type == KeyActionType_PlayMacro) {
-                // Do not activate on the first key, but rather on the last.
-                // This is to prevent the following issues:
-                //  - activateKeyPostponed with prepend, or consumePending modifying the roll-out
-                //  - the rest of the chord waiting on the queue causing problems with ifSecondary in the macro we run
-                // We are still hypothetically vulnerable to other macros using those commands, but that's highly hypothetical as they would
-                // likely be used while postponeKeys is active, meaning we would not be resolving anyway.
-                keyState->previous = true;
-            }
+            // Do not fake the activation on the first key, but rather on the last.
+            // This is to prevent the following issues in macros:
+            //  - activateKeyPostponed with prepend or consumePending would modify the roll-out
+            //  - the rest of the chord waiting on the queue before being rolled out could cause issues with commands using the queue, such as `ifSecondary`
+            // We are still hypothetically vulnerable to other macros using those commands, but that's highly unlikely, as those commands would
+            // likely be used while postponeKeys is active, meaning we would not be resolving anyway.
+            keyState->previous = true;
             ResolutionState.unrollingKeysCount = keyCount - 1;
             ResolutionState.unrollingChord = matchedChord;
         }
