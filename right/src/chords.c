@@ -357,7 +357,6 @@ chord_resolution_t Chords_Driver(key_state_t *keyState, layer_id_t layer, const 
         keyState->isHoldingChord = true;
         if (Cfg.Chords_ApplicationType == ChordApplicationType_LeadingKey) {
             PostponerExtended_ConsumePendingKeypresses(keyCount - 1);
-            PostponerCore_PrependKeyEvent()
         }
         else if (Cfg.Chords_ApplicationType == ChordApplicationType_AllKeys) {
             // Do not fake the activation on the first key, but rather on the last.
