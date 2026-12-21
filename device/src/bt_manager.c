@@ -171,7 +171,7 @@ void BtManager_StartScanningAndAdvertising() {
     static uint8_t try = 0;
     int err = 0;
 
-    if (!Cfg.Bt_Enabled) {
+    if (!Cfg.Bt_Enabled || BtManager_Stopped) {
         return;
     }
 
