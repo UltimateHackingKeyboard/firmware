@@ -7,17 +7,30 @@ Some users need Bluetooth disabled for good, e.g., due to workplace policy. Each
 - Pairing started from Agent fails immediately.
 - With Bluetooth disabled on both halves, the halves communicate over the bridge cable only.
 
-## Setting it
+All commands below are typed into the zephyr shell of the device: in Agent, open Advanced Settings → logging and check the device (see [logs](./logs.md)).
 
-Open the zephyr shell of each device (see [logs](./logs.md)): Agent's Advanced Settings → logging, check the device, then type into its shell:
+## Access Zephyr shell
 
-- `settings write string uhk/bt/disabled 1` - disable Bluetooth on this device.
-- `settings delete uhk/bt/disabled` - enable Bluetooth on this device again.
-- `settings read string uhk/bt/disabled` - check the state. `Setting not found` means Bluetooth is enabled.
+First, you need to access zephyr shell:
 
-Then reboot the device. The change takes effect only on the next boot.
+1. Open Settings and check "Enable advanced settings".
+2. Open Advanced Settings -> logging.
 
-Set it on **both halves**. If only the right half has it, the left half still advertises whenever the bridge cable is disconnected.
+## Disabling Bluetooth
+
+Do this on **both halves**. If only the right half has it, the left half still advertises whenever the bridge cable is disconnected.
+
+1. `settings write string uhk/bt/disabled 1`
+2. `kernel reboot cold` - the change takes effect only after a reboot.
+3. Optionally, check with `settings read string uhk/bt/disabled`. It prints the stored value.
+
+## Re-enabling Bluetooth
+
+On each device that should use Bluetooth again:
+
+1. `settings delete uhk/bt/disabled`
+2. `kernel reboot cold`
+3. Optionally, check with `settings read string uhk/bt/disabled`. It prints `Setting not found`.
 
 ## Implementation
 
