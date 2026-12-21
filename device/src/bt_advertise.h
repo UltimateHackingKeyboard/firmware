@@ -31,5 +31,6 @@
     uint8_t BtAdvertise_Start(adv_config_t advConfig);
     void BtAdvertise_Stop(void);
     adv_config_t BtAdvertise_Config();
+    void BtAdvertise_UpdateName(void);
 
 #endif // __BT_ADVERTISE_H__
