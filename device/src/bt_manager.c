@@ -277,5 +277,5 @@ void BtManager_RestartBt() {
 
 void BtManager_RestartBtAsync() {
     BT_TRACE_AND_ASSERT("bm7");
-    EventScheduler_Schedule(k_uptime_get()+BT_SHORT_RETRY_DELAY, EventSchedulerEvent_RestartBt, "Restart bluetooth");
+    EventScheduler_Schedule(Timer_GetCurrentTime()+BT_SHORT_RETRY_DELAY, EventSchedulerEvent_RestartBt, "Restart bluetooth");
 }

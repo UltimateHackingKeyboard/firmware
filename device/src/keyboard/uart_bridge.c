@@ -14,6 +14,7 @@
 #include "keyboard/uart_link.h"
 #include "shared/uart_parser.h"
 #include "uart_defs.h"
+#include "timer.h"
 
 // Thread definitions
 
@@ -165,7 +166,7 @@ static void wakeControlThread(uart_state_t *uartState) {
 
 static void bridgeOnWakeCallback(void *arg) {
     uart_state_t *uartState = (uart_state_t *)arg;
-    uartState->lastLinkActivity = k_uptime_get();
+    uartState->lastLinkActivity = Timer_GetCurrentTime();
     wakeControlThread(uartState);
 }
 
@@ -178,7 +179,7 @@ static uint32_t bridgeHoldoffMs(uart_state_t *uartState) {
 static bool bridgeCanSleep(void *arg) {
     uart_state_t *uartState = (uart_state_t *)arg;
     return uartState->txState == UartTxState_Idle && uartState->rxState == UartRxState_Idle
-        && (k_uptime_get() - uartState->lastLinkActivity) >= bridgeHoldoffMs(uartState);
+        && (Timer_GetCurrentTime() - uartState->lastLinkActivity) >= bridgeHoldoffMs(uartState);
 }
 
 // The UARTE receiver can come out of a simultaneous cold start of both halves in a state
@@ -193,7 +194,7 @@ static void watchForGarbage(uart_state_t *uartState) {
         uartState->garbageChunks++;
     }
 
-    uint32_t currentTime = k_uptime_get();
+    uint32_t currentTime = Timer_GetCurrentTime();
     bool restartAllowed = currentTime - uartState->lastRxRestartTime >= UART_GARBAGE_RESTART_INTERVAL_MS;
     if (uartState->garbageChunks >= UART_GARBAGE_CHUNKS_TO_RESTART && restartAllowed) {
         uartState->garbageChunks = 0;
@@ -207,7 +208,7 @@ static void watchForGarbage(uart_state_t *uartState) {
 
 static void bridgeReceiveBytes(void *state, const uint8_t* data, uint16_t len) {
     uart_state_t *uartState = (uart_state_t *)state;
-    uartState->lastLinkActivity = k_uptime_get();
+    uartState->lastLinkActivity = Timer_GetCurrentTime();
     uartState->chunkHadValid = false;
     uartState->chunkHadGarbage = false;
     UartParser_ProcessIncomingBytes(&uartState->parser, data, len);
@@ -266,7 +267,7 @@ static void logFrameBytes(const uint8_t* data, uint16_t len) {
 
 static void receiveMessage(void *state, uart_control_t messageKind, const uint8_t* data, uint16_t len) {
     uart_state_t *uartState = (uart_state_t *)state;
-    uartState->lastLinkActivity = k_uptime_get();
+    uartState->lastLinkActivity = Timer_GetCurrentTime();
     if (messageKind == UartControl_Unexpected) {
         uartState->chunkHadGarbage = true;
     } else if (messageKind != UartControl_InvalidMessage) {
@@ -310,11 +311,11 @@ static void receiveMessage(void *state, uart_control_t messageKind, const uint8_
             }
             break;
         case UartControl_Ping:
-            uartState->lastPingTime = k_uptime_get();
+            uartState->lastPingTime = Timer_GetCurrentTime();
             break;
         case UartControl_ValidMessage:
             {
-                uartState->lastPingTime = k_uptime_get();
+                uartState->lastPingTime = Timer_GetCurrentTime();
                 stats.framesReceived++;
                 uartState->ackReqCyc = k_cycle_get_32();
                 uartState->rxWm = len > MessageOffset_Wm ? data[MessageOffset_Wm] : 0;
@@ -372,7 +373,7 @@ int UartBridge_SendMessage(message_t* msg) {
 
     // Mark the exchange outstanding before waking, so the control thread's sleep gate
     // (txState==Idle) doesn't re-sleep our RX from under us mid-send.
-    uartState->lastMessageSentTime = k_uptime_get();
+    uartState->lastMessageSentTime = Timer_GetCurrentTime();
     uartState->lastLinkActivity = uartState->lastMessageSentTime;
     uartState->txState = UartTxState_WaitingForAck;
 
@@ -398,7 +399,7 @@ int UartBridge_SendMessage(message_t* msg) {
         k_sem_give(&uartState->core.txControlBusy);
     }
 
-    uartState->lastMessageSentTime = k_uptime_get();
+    uartState->lastMessageSentTime = Timer_GetCurrentTime();
     uartState->lastLinkActivity = uartState->lastMessageSentTime;
     wakeControlThread(uartState);
 
@@ -442,7 +443,7 @@ static void resend(uart_state_t *uartState, bool wakePeer) {
 
         // An rx restart does not clear every bad receive state we have seen, so power cycle
         // the whole UARTE. It blocks, so the control loop does it, not resend.
-        uint32_t currentTime = k_uptime_get();
+        uint32_t currentTime = Timer_GetCurrentTime();
         if (currentTime - lastGiveUpPowerCycleTime >= UART_GIVE_UP_POWER_CYCLE_INTERVAL_MS) {
             lastGiveUpPowerCycleTime = currentTime;
             powerCycleRequested = true;
@@ -461,13 +462,13 @@ static void resend(uart_state_t *uartState, bool wakePeer) {
             stats.txSendFail++;
             k_sem_give(&uartState->core.txControlBusy);
         }
-        uartState->lastMessageSentTime = k_uptime_get();
+        uartState->lastMessageSentTime = Timer_GetCurrentTime();
         uartState->lastLinkActivity = uartState->lastMessageSentTime;
     }
 }
 
 static void updateConnectionState(uart_state_t *uartState) {
-    uint32_t pingDiff = (k_uptime_get() - uartState->lastPingTime);
+    uint32_t pingDiff = (Timer_GetCurrentTime() - uartState->lastPingTime);
     connection_id_t connectionId = uartState->connectionId;
     bool oldIsConnected = Connections_IsReady(connectionId);
     bool newIsConnected =  pingDiff < UART_BRIDGE_TIMEOUT;
@@ -533,13 +534,13 @@ static void uartLoop(void *arg1, void *arg2, void *arg3) {
     uint32_t lastPingSentTime = 0;
     uint32_t currentTime = 0;
     while (1) {
-        currentTime = k_uptime_get();
+        currentTime = Timer_GetCurrentTime();
 
         // Suspended for deep sleep: park until resume kicks us. Pinging or re-arming RX
         // here would run straight into a pm-suspended UARTE.
         if (bridgeSuspended) {
             k_sem_take(&uartState->controlThreadSleeper, K_FOREVER);
-            lastPingSentTime = k_uptime_get();
+            lastPingSentTime = Timer_GetCurrentTime();
             continue;
         }
 
@@ -589,7 +590,7 @@ static void uartLoop(void *arg1, void *arg2, void *arg3) {
                 resend(uartState, false);
             }
 
-            currentTime = k_uptime_get();
+            currentTime = Timer_GetCurrentTime();
             uint32_t resendDelay = UART_RESEND_DELAY + UART_FRAME_WIRE_TIME_MS(uartState->parser.txPosition);
             bool ackOverdue = uartState->txState == UartTxState_WaitingForAck && currentTime >= uartState->lastMessageSentTime + resendDelay;
             if (ackOverdue) {
@@ -608,7 +609,7 @@ static void uartLoop(void *arg1, void *arg2, void *arg3) {
             uartState->resendTries = 0;
         }
 
-        currentTime = k_uptime_get();
+        currentTime = Timer_GetCurrentTime();
 
         uint32_t sleepEligibleAt = uartState->lastLinkActivity + bridgeHoldoffMs(uartState);
         bool idle = uartState->txState == UartTxState_Idle && uartState->rxState == UartRxState_Idle;

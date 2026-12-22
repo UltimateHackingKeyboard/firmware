@@ -64,7 +64,7 @@ void BtPair_PairCentral() {
     printk ("OOB: Scanning preparing...\n");
     BtScan_Start();
     printk ("OOB: Scanning for pairable device\n");
-    EventScheduler_Reschedule(k_uptime_get_32() + PAIRING_TIMEOUT, EventSchedulerEvent_EndBtPairing, "Oob pairing timeout.");
+    EventScheduler_Reschedule(Timer_GetCurrentTime() + PAIRING_TIMEOUT, EventSchedulerEvent_EndBtPairing, "Oob pairing timeout.");
 }
 #endif
 
@@ -77,7 +77,7 @@ void BtPair_PairPeripheral() {
     printk ("OOB: Advertisement preparing...\n");
     BtAdvertise_Start(BtAdvertise_Config());
     printk ("OOB: Waiting for central to pair to me.\n");
-    EventScheduler_Reschedule(k_uptime_get_32() + PAIRING_TIMEOUT, EventSchedulerEvent_EndBtPairing, "Oob pairing timeout.");
+    EventScheduler_Reschedule(Timer_GetCurrentTime() + PAIRING_TIMEOUT, EventSchedulerEvent_EndBtPairing, "Oob pairing timeout.");
 }
 #endif
 
