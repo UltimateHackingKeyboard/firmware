@@ -1,23 +1,33 @@
-From 4a3ff397069ccdf06cb25cfc99b4ec1a81a9d5e9 Mon Sep 17 00:00:00 2001
+From 0bc2407317c8d9f2905824a29cd5a26c2dc68980 Mon Sep 17 00:00:00 2001
 From: Karel Tucek <kareltucek@centrum.cz>
 Date: Sat, 11 Jul 2026 13:05:57 +0200
 Subject: [PATCH] Add diagnostics logs.
 
 ---
+ c2usb/usb/df/mac.cpp                      |  16 +-
+ c2usb/usb/df/mac_diag.cpp                 | 479 ++++++++++++++++++++++
+ c2usb/usb/df/mac_diag.hpp                 |  85 ++++
+ c2usb/usb/df/vendor/nxp/CMakeLists.txt    |   1 +
+ c2usb/usb/df/vendor/nxp/mcux_mac.cpp      |  78 +++-
+ c2usb/usb/df/vendor/zephyr/CMakeLists.txt |   1 +
+ c2usb/usb/df/vendor/zephyr/udc_mac.cpp    |  45 +-
+ 7 files changed, 696 insertions(+), 9 deletions(-)
+ create mode 100644 c2usb/usb/df/mac_diag.cpp
+ create mode 100644 c2usb/usb/df/mac_diag.hpp
 
 diff --git a/c2usb/usb/df/mac.cpp b/c2usb/usb/df/mac.cpp
-index 8b94ed7..6943511 100644
+index e851557..d1f493b 100644
 --- a/c2usb/usb/df/mac.cpp
 +++ b/c2usb/usb/df/mac.cpp
-@@ -2,6 +2,7 @@
- #include "usb/df/mac.hpp"
+@@ -11,6 +11,7 @@
+ #include "usb/df/config.hpp"
  #include "usb/df/device.hpp"
  #include "usb/df/function.hpp"
 +#include "usb/df/mac_diag.hpp"
- #include "usb/standard/requests.hpp"
- 
- namespace usb::df
-@@ -96,23 +97,30 @@ void mac::set_config(config::view config)
+ #include "usb/df/transfer.hpp"
+ #include "usb/endpoint.hpp"
+ #include "usb/speeds.hpp"
+@@ -133,19 +134,24 @@ void mac::set_config(config::view config)
  
  usb::result mac::remote_wakeup()
  {
@@ -45,19 +55,22 @@ index 8b94ed7..6943511 100644
 +    return finish(signal_remote_wakeup());
  }
  
+ void mac::control_ep_end(bool success)
+@@ -159,6 +165,8 @@ void mac::control_ep_end(bool success)
+ 
  transfer mac::control_ep_setup()
  {
 +    diag::control_setup(request().bmRequestType, request().bRequest,
 +                        static_cast<uint16_t>(request().wValue));
-     ctrl_msg_.set_pending();
-     dev_if_->on_control_setup(ctrl_msg_);
-     assert(!ctrl_msg_.pending_);
+     // a new SETUP ends the previous transfer, whatever stage it was in
+     control_ep_end(false);
+ 
 diff --git a/c2usb/usb/df/mac_diag.cpp b/c2usb/usb/df/mac_diag.cpp
 new file mode 100644
-index 0000000..c0d3f4c
+index 0000000..e021482
 --- /dev/null
 +++ b/c2usb/usb/df/mac_diag.cpp
-@@ -0,0 +1,461 @@
+@@ -0,0 +1,479 @@
 +/// @file
 +///
 +/// UHK patch: port-agnostic MAC anomaly diagnostics, see mac_diag.hpp.
@@ -74,15 +87,14 @@ index 0000000..c0d3f4c
 +
 +extern "C" __attribute__((weak)) void c2usb_log(const char*, ...) {}
 +extern "C" __attribute__((weak)) uint32_t c2usb_diag_time_ms(void) { return 0; }
-+extern "C" __attribute__((weak)) void c2usb_diag_dump_port(void) {}
 +
 +using namespace usb::df;
 +
 +namespace
 +{
 +const char* const category_names[diag::CATEGORY_COUNT] = {
-+    "enqueue fail", "EP error", "ctrl error", "ctrl stall", "evt dropped",
-+    "EP busy reject", "no-power reject",
++    "enqueue fail", "EP error", "ctrl error", "ctrl stall", "evt ignored",
++    "EP busy reject", "closed-EP reject",
 +};
 +
 +enum class event_type : uint8_t
@@ -93,9 +105,9 @@ index 0000000..c0d3f4c
 +    EP_ERROR,
 +    CTRL_ERROR,
 +    CTRL_STALL,
-+    EVENT_DROPPED,
++    EVENT_IGNORED,
 +    EP_BUSY,
-+    EP_NO_POWER,
++    EP_CLOSED,
 +    EP_SUCCESS,
 +    REMOTE_WAKEUP_RESULT,
 +};
@@ -130,6 +142,8 @@ index 0000000..c0d3f4c
 +{
 +    uint32_t count;
 +    uint32_t last_time;
++    // bus events only
++    uint32_t ignored;
 +};
 +
 +struct diag_state
@@ -221,12 +235,12 @@ index 0000000..c0d3f4c
 +        return event_type::CTRL_ERROR;
 +    case diag::CTRL_STALL:
 +        return event_type::CTRL_STALL;
-+    case diag::EVENT_DROPPED:
-+        return event_type::EVENT_DROPPED;
++    case diag::EVENT_IGNORED:
++        return event_type::EVENT_IGNORED;
 +    case diag::EP_BUSY:
 +        return event_type::EP_BUSY;
-+    case diag::EP_NO_POWER:
-+        return event_type::EP_NO_POWER;
++    case diag::EP_CLOSED:
++        return event_type::EP_CLOSED;
 +    default:
 +        return event_type::EP_ERROR;
 +    }
@@ -282,12 +296,12 @@ index 0000000..c0d3f4c
 +        return "ctrl-error";
 +    case event_type::CTRL_STALL:
 +        return "ctrl-stall";
-+    case event_type::EVENT_DROPPED:
-+        return "event-dropped";
++    case event_type::EVENT_IGNORED:
++        return "event-ignored";
 +    case event_type::EP_BUSY:
 +        return "ep-busy";
-+    case event_type::EP_NO_POWER:
-+        return "ep-no-power";
++    case event_type::EP_CLOSED:
++        return "ep-closed";
 +    case event_type::EP_SUCCESS:
 +        return "ep-ok-after-anomaly";
 +    case event_type::REMOTE_WAKEUP_RESULT:
@@ -320,8 +334,9 @@ index 0000000..c0d3f4c
 +    const auto age = (unsigned)(now - event.time);
 +    if (type == event_type::BUS)
 +    {
-+        c2usb_log("    #%u +%u ms bus %s\n", (unsigned)event.sequence, age,
-+                  bus_name(static_cast<diag::bus_event>(event.detail0)));
++        c2usb_log("    #%u +%u ms bus %s%s\n", (unsigned)event.sequence, age,
++                  bus_name(static_cast<diag::bus_event>(event.detail0)),
++                  event.detail1 ? " ignored" : "");
 +    }
 +    else if (type == event_type::CONTROL_SETUP)
 +    {
@@ -401,6 +416,17 @@ index 0000000..c0d3f4c
 +    state.event_activity_since_success = true;
 +}
 +
++void bus_ignored(bus_event event)
++{
++    state_guard guard;
++    if (const auto index = static_cast<size_t>(event); index < BUS_EVENT_COUNT)
++    {
++        state.bus_kinds[index].ignored++;
++    }
++    append_event(event_type::BUS, 0, static_cast<uint8_t>(event), 1, 0, c2usb_diag_time_ms());
++    state.event_activity_since_success = true;
++}
++
 +void control_setup(uint8_t bm_request_type, uint8_t b_request, uint16_t w_value)
 +{
 +    state_guard guard;
@@ -451,7 +477,6 @@ index 0000000..c0d3f4c
 +    {
 +        c2usb_log("  no MAC instance\n");
 +    }
-+    c2usb_diag_dump_port();
 +    if (snapshot.ok_count)
 +    {
 +        c2usb_log("  last ok transfer: EP %02x, %u ms ago (%u total)\n", snapshot.last_ok_ep,
@@ -483,7 +508,13 @@ index 0000000..c0d3f4c
 +    for (size_t i = 0; i < BUS_EVENT_COUNT; ++i)
 +    {
 +        const auto& kind = snapshot.bus_kinds[i];
-+        if (kind.count)
++        if (kind.ignored)
++        {
++            c2usb_log("  bus %s: x%u ignored=%u, last %u ms ago\n",
++                      bus_name(static_cast<diag::bus_event>(i)), (unsigned)kind.count,
++                      (unsigned)kind.ignored, (unsigned)(now - kind.last_time));
++        }
++        else if (kind.count)
 +        {
 +            c2usb_log("  bus %s: x%u, last %u ms ago\n", bus_name(static_cast<diag::bus_event>(i)),
 +                      (unsigned)kind.count, (unsigned)(now - kind.last_time));
@@ -521,10 +552,10 @@ index 0000000..c0d3f4c
 +}
 diff --git a/c2usb/usb/df/mac_diag.hpp b/c2usb/usb/df/mac_diag.hpp
 new file mode 100644
-index 0000000..d4d2cc1
+index 0000000..8a82c97
 --- /dev/null
 +++ b/c2usb/usb/df/mac_diag.hpp
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,85 @@
 +/// @file
 +///
 +/// UHK patch: injectable logging + port-agnostic anomaly diagnostics for MACs.
@@ -564,9 +595,6 @@ index 0000000..d4d2cc1
 +    /// Clear all recorded diagnostics.
 +    void c2usb_diag_reset(void);
 +
-+    /// Port-specific extra dump output (weak no-op default).
-+    void c2usb_diag_dump_port(void);
-+
 +#ifdef __cplusplus
 +}
 +
@@ -582,9 +610,9 @@ index 0000000..d4d2cc1
 +    EP_ERROR,         // data endpoint transfer failed / was cancelled
 +    CTRL_ERROR,       // control endpoint event with error
 +    CTRL_STALL,       // control pipeline stalled by the MAC
-+    EVENT_DROPPED,    // driver event lost (e.g. queue full)
++    EVENT_IGNORED,    // endpoint event that the MAC doesn't act on in its current state
 +    EP_BUSY,          // transfer rejected: endpoint busy
-+    EP_NO_POWER,      // transfer rejected: bus not in L0
++    EP_CLOSED,        // transfer rejected: endpoint closed, or from a previous configuration
 +    CATEGORY_COUNT
 +};
 +
@@ -602,7 +630,9 @@ index 0000000..d4d2cc1
 +// all callable from any context including ISR - they must not log
 +void record(category cat, uint8_t ep, int err);
 +void success(uint8_t ep);
++// bus(): what the hardware reports. bus_ignored(): the MAC doesn't act on it in its current state.
 +void bus(bus_event event);
++void bus_ignored(bus_event event);
 +void control_setup(uint8_t bm_request_type, uint8_t b_request, uint16_t w_value);
 +void remote_wakeup_result(int err);
 +void set_mac(mac* m);
@@ -624,10 +654,10 @@ index 4b5cbc7..c92a599 100644
      if(NOT DEFINED CONFIG_C2USB_MCUX_USB_COEXISTENCE)
          # since MCUX_COMPONENT_middleware.usb.device.controller.driver cannot be disabled
 diff --git a/c2usb/usb/df/vendor/nxp/mcux_mac.cpp b/c2usb/usb/df/vendor/nxp/mcux_mac.cpp
-index b5a0fdf..54829b2 100644
+index fd777a9..3c761a6 100644
 --- a/c2usb/usb/df/vendor/nxp/mcux_mac.cpp
 +++ b/c2usb/usb/df/vendor/nxp/mcux_mac.cpp
-@@ -18,6 +18,9 @@
+@@ -31,6 +31,9 @@
  #include <usb_device_lpcip3511.h>
  #endif
  
@@ -637,15 +667,15 @@ index b5a0fdf..54829b2 100644
  namespace usb::df::nxp
  {
  struct controller_interface : public ::_usb_device_controller_interface_struct
-@@ -128,6 +131,7 @@ void mcux_mac::init(const speeds& speeds)
-     [[maybe_unused]] auto status = driver_.deviceInit(index_, this, &handle_);
-     assert(status == kStatus_USB_Success);
+@@ -177,6 +180,7 @@ void mcux_mac::init([[maybe_unused]] const speeds& speeds)
+     running_ = false;
+     sync_vbus_state();
  
 +    diag::set_mac(this);
      EnableIRQ(usb_irqn(index_));
  }
  
-@@ -193,6 +197,7 @@ void mcux_mac::control_ep_open()
+@@ -355,6 +359,7 @@ void mcux_mac::control_ep_open()
  
  void mcux_mac::control_ep_stall()
  {
@@ -653,97 +683,133 @@ index b5a0fdf..54829b2 100644
      auto addr = endpoint::address::control_out();
      [[maybe_unused]] auto status =
          driver_.device_control(handle(), kUSB_DeviceControlEndpointStall, &addr);
-@@ -223,13 +228,20 @@ usb::result mcux_mac::ep_send(const transfer& xfer)
-     auto addr = ep_handle_to_address(xfer.endpoint());
-     if (power_state() != power::state::L0_ON)
-     {
-+        diag::record(diag::EP_NO_POWER, addr, (int)power_state());
-         return result::network_down;
-     }
+@@ -410,6 +415,7 @@ usb::result mcux_mac::ep_transfer(const transfer& xfer, usb::direction dir)
+ 
      if (busy_flags_.test_and_set(addr))
      {
 +        diag::record(diag::EP_BUSY, addr, 0);
          return usb::result::device_or_resource_busy;
      }
--    return to_result(driver_.deviceSend(handle(), addr, xfer.data(), xfer.size()));
-+    auto status = driver_.deviceSend(handle(), addr, const_cast<uint8_t*>(xfer.data()), xfer.size());
-+    if (status != kStatus_USB_Success)
-+    {
-+        diag::record(diag::ENQUEUE_FAIL, addr, status);
-+    }
-+    return to_result(status);
- }
  
- usb::result mcux_mac::ep_receive(const transfer& xfer)
-@@ -237,9 +249,15 @@ usb::result mcux_mac::ep_receive(const transfer& xfer)
-     auto addr = ep_handle_to_address(xfer.endpoint());
-     if (busy_flags_.test_and_set(addr))
-     {
-+        diag::record(diag::EP_BUSY, addr, 0);
-         return usb::result::device_or_resource_busy;
-     }
--    return to_result(driver_.deviceRecv(handle(), addr, xfer.data(), xfer.size()));
-+    auto status = driver_.deviceRecv(handle(), addr, xfer.data(), xfer.size());
-+    if (status != kStatus_USB_Success)
-+    {
-+        diag::record(diag::ENQUEUE_FAIL, addr, status);
-+    }
-+    return to_result(status);
- }
- 
- usb::result mcux_mac::ep_cancel(ep_handle eph)
-@@ -298,6 +316,7 @@ void mcux_mac::process_ep_notification(const _usb_device_callback_message_struct
-         {
-             // control transfer is cancelled at bus reset
-             // react to the reset signal only, ignore this event
-+            diag::record(diag::CTRL_ERROR, message.code, 0);
-             return;
-         }
-         if (message.isSetup)
-@@ -360,6 +379,16 @@ void mcux_mac::process_ep_notification(const _usb_device_callback_message_struct
-     {
+@@ -424,14 +430,22 @@ usb::result mcux_mac::ep_transfer(const transfer& xfer, usb::direction dir)
+         // the endpoint is closed or closing (e.g. called from the cancellation callback of
+         // ep_close()), or the handle belongs to a previous configuration
          busy_flags_.clear(addr);
- 
-+        if (cancelled)
++        if (dir == direction::IN)
 +        {
-+            // cancelled transfer: a report that was handed to the controller
-+            // never reached the host (dropped)
-+            diag::record(diag::EP_ERROR, message.code, 0);
++            // not for OUT: functions re-arm their OUT endpoint from the cancellation of a close;
++            // 1: the endpoint is open, the handle is stale
++            diag::record(diag::EP_CLOSED, addr, open_flags_.test(addr) ? 1 : 0);
++        }
+     }
+     else
+     {
+-        result = to_result((dir == direction::IN)
+-                               ? driver_.deviceSend(handle(), addr, xfer.data(), xfer.size())
+-                               : driver_.deviceRecv(handle(), addr, xfer.data(), xfer.size()));
++        auto status = (dir == direction::IN)
++                          ? driver_.deviceSend(handle(), addr, xfer.data(), xfer.size())
++                          : driver_.deviceRecv(handle(), addr, xfer.data(), xfer.size());
++        result = to_result(status);
+         if (result != c2usb::result::ok)
+         {
++            diag::record(diag::ENQUEUE_FAIL, addr, status);
+             busy_flags_.clear(addr);
+         }
+     }
+@@ -558,6 +572,14 @@ inline void mcux_mac::process_ep_notification(const _usb_device_callback_message
+         {
+             process_control_notification(addr, message);
+         }
++        else if (cancelled)
++        {
++            diag::record(diag::CTRL_ERROR, message.code, 0);
 +        }
 +        else
 +        {
-+            diag::success(addr);
++            diag::record(diag::EVENT_IGNORED, message.code, 0);
 +        }
-         ep_transfer_complete(addr, transfer(message.buffer, cancelled ? 0 : message.length,
-                                             not cancelled, ep_address_to_handle(addr)));
+         return;
      }
-@@ -377,6 +406,7 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
-     switch (message.code)
+ 
+@@ -566,8 +588,19 @@ inline void mcux_mac::process_ep_notification(const _usb_device_callback_message
      {
-     case kUSB_DeviceNotifyBusReset:
-+        diag::bus(diag::bus_event::RESET);
-         driver_.device_control(handle(), kUSB_DeviceControlSetDefaultStatus);
-         bus_reset();
-         control_ep_open();
-@@ -384,13 +414,16 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
+         // Defensive: no sequence is known to cause it. The cancellations of the
+         // deconfiguration arrive before it, while the functions are deinitialized.
++        diag::record(diag::EVENT_IGNORED, message.code, static_cast<int>(cancelled));
+         return;
+     }
++    if (cancelled)
++    {
++        // cancelled transfer: a report that was handed to the controller
++        // never reached the host (dropped)
++        diag::record(diag::EP_ERROR, message.code, 0);
++    }
++    else
++    {
++        diag::success(addr);
++    }
+     // No transfer outlives the configuration it was submitted in, so the current handle is
+     // the one it was submitted with: ep_transfer() checks and submits with the USB IRQ
+     // masked, so an endpoint close can't come in between; and the close (deinit) reports
+@@ -651,8 +684,10 @@ void mcux_mac::process_bus_reset()
+ {
+     // Ignored while the controller is stopped: the host holds the bus at SE0, which KHCI may
+     // report as a reset.
++    diag::bus(diag::bus_event::RESET);
+     if (not running_)
+     {
++        diag::bus_ignored(diag::bus_event::RESET);
+         return;
+     }
+     // Processed while unpowered too: only KHCI and IP3511 report Attach, and only on a VBUS
+@@ -668,11 +703,43 @@ void mcux_mac::process_bus_reset()
+     control_ep_open();
+ }
  
- #if (defined(USB_DEVICE_CONFIG_LOW_POWER_MODE) && (USB_DEVICE_CONFIG_LOW_POWER_MODE > 0U))
-     case kUSB_DeviceNotifySuspend:
-+        diag::bus(diag::bus_event::SUSPEND);
-         set_power_state(power::state::L2_SUSPEND);
-         break;
-     case kUSB_DeviceNotifyResume:
-+        diag::bus(diag::bus_event::RESUME);
-         set_power_state(power::state::L0_ON);
-         break;
- #if (defined(USB_DEVICE_CONFIG_LPM_L1) && (USB_DEVICE_CONFIG_LPM_L1 > 0U))
-     case kUSB_DeviceNotifyLPMSleep:
-+        diag::bus(diag::bus_event::SLEEP);
-         set_power_state(power::state::L1_SLEEP);
-         break;
- #endif
-@@ -404,9 +437,11 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
- 
++// UHK patch: the bus state as the hardware reports it, also when the MAC ignores it
++static void diag_bus_state([[maybe_unused]] uint8_t code, [[maybe_unused]] bool ignored)
++{
++    auto event = diag::bus_event::ERROR;
++    switch (code)
++    {
++#if (defined(USB_DEVICE_CONFIG_LOW_POWER_MODE) && (USB_DEVICE_CONFIG_LOW_POWER_MODE > 0U))
++    case kUSB_DeviceNotifySuspend:
++        event = diag::bus_event::SUSPEND;
++        break;
++    case kUSB_DeviceNotifyResume:
++        event = diag::bus_event::RESUME;
++        break;
++#if (defined(USB_DEVICE_CONFIG_LPM_L1) && (USB_DEVICE_CONFIG_LPM_L1 > 0U))
++    case kUSB_DeviceNotifyLPMSleep:
++        event = diag::bus_event::SLEEP;
++        break;
++#endif
++#endif
++    default:
++        // SOF
++        return;
++    }
++    diag::bus(event);
++    if (ignored)
++    {
++        diag::bus_ignored(event);
++    }
++}
++
+ inline void mcux_mac::process_bus_state([[maybe_unused]] uint8_t code)
+ {
+     // Ignored while the controller is stopped, and while unpowered, as there's no transition
+     // out of L3_OFF for them.
+-    if (not running_ or (power_state() == power::state::L3_OFF))
++    const bool ignored = not running_ or (power_state() == power::state::L3_OFF);
++    diag_bus_state(code, ignored);
++    if (ignored)
+     {
+         return;
+     }
+@@ -726,9 +793,11 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
+         // Attach and Detach follow VBUS, they're processed while the controller is stopped too
  #if USB_DEVICE_CONFIG_DETACH_ENABLE
      case kUSB_DeviceNotifyDetach:
 +        diag::bus(diag::bus_event::VBUS_OFF);
@@ -754,14 +820,14 @@ index b5a0fdf..54829b2 100644
          set_power_state(power::state::L2_SUSPEND);
          break;
  #endif
-@@ -416,6 +451,7 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
+@@ -738,6 +807,7 @@ void mcux_mac::process_notification(const _usb_device_callback_message_struct& m
  #endif
  #if (defined(USB_DEVICE_CONFIG_ERROR_HANDLING) && (USB_DEVICE_CONFIG_ERROR_HANDLING > 0U))
      case kUSB_DeviceNotifyError:
 +        diag::bus(diag::bus_event::ERROR);
          break;
  #endif
-     case kUSB_DeviceNotifyNoop:
+ #if ((USB_STACK_VERSION_MAJOR << 16U) | (USB_STACK_VERSION_MINOR << 8U) |                         \
 diff --git a/c2usb/usb/df/vendor/zephyr/CMakeLists.txt b/c2usb/usb/df/vendor/zephyr/CMakeLists.txt
 index 50b20d8..1d33864 100644
 --- a/c2usb/usb/df/vendor/zephyr/CMakeLists.txt
@@ -775,18 +841,18 @@ index 50b20d8..1d33864 100644
  target_sources_ifdef(CONFIG_C2USB_SHELL_BACKEND c2usb
      PRIVATE
 diff --git a/c2usb/usb/df/vendor/zephyr/udc_mac.cpp b/c2usb/usb/df/vendor/zephyr/udc_mac.cpp
-index 2560522..5d17368 100644
+index 6493bba..d9e5189 100644
 --- a/c2usb/usb/df/vendor/zephyr/udc_mac.cpp
 +++ b/c2usb/usb/df/vendor/zephyr/udc_mac.cpp
-@@ -3,6 +3,7 @@
- #include <atomic>
- #include "compatibility_helper.hpp"
- #include <magic_enum.hpp>
+@@ -25,6 +25,7 @@
+ #include "usb/endpoint.hpp"
+ #include "usb/speeds.hpp"
+ #include <zephyr/event_group.hpp>
 +#include <zephyr/kernel.h>
  #include <zephyr/logging/log.h>
- #include <zephyr/message_queue.hpp>
  extern "C"
-@@ -10,6 +11,19 @@ extern "C"
+ {
+@@ -32,6 +33,14 @@ extern "C"
  #include <zephyr/drivers/usb/udc.h>
  }
  
@@ -798,15 +864,127 @@ index 2560522..5d17368 100644
 +    return k_uptime_get_32();
 +}
 +
-+namespace
-+{
-+uint32_t diag_msgq_min_free = UINT32_MAX;
-+} // namespace
-+
+ // Zephyr logging macro
+ // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables,misc-use-internal-linkage)
  LOG_MODULE_REGISTER(c2usb, CONFIG_C2USB_UDC_MAC_LOG_LEVEL);
+@@ -218,6 +227,7 @@ udc_mac::udc_mac(const ::device* dev, size_t ctrl_ep_buf_size, usb::power::state
+     }
+     set_control_buffer(std::span<uint8_t>(ctrl_buf_->data, ctrl_buf_->size));
  
- static constexpr ::udc_event_type UDC_MAC_TASK = (udc_event_type)-1;
-@@ -98,6 +112,7 @@ static int udc_buf_enqueue(const ::device* dev, ::net_buf* buf)
++    diag::set_mac(this);
+     register_slot(power_state);
+ }
+ 
+@@ -358,9 +368,11 @@ int udc_mac::post_event(const ::udc_event& event)
+         // aborted transfers are also reported
+         return push_ep_event(event.buf);
+     case UDC_EVT_VBUS_READY:
++        diag::bus(diag::bus_event::VBUS_ON);
+         post_bus_levels(evt::VBUS, evt::VBUS);
+         return 0;
+     case UDC_EVT_VBUS_REMOVED:
++        diag::bus(diag::bus_event::VBUS_OFF);
+         // The power loss is processed at its place in the transfer FIFO, the level is only
+         // recorded here. A detached device is also suspended.
+         // NOLINTNEXTLINE(readability-suspicious-call-argument): the level and its mask
+@@ -368,20 +380,25 @@ int udc_mac::post_event(const ::udc_event& event)
+         mark_reset(reset_kind::POWER_LOSS);
+         return 0;
+     case UDC_EVT_RESET:
++        diag::bus(diag::bus_event::RESET);
+         // the reset ends suspend, it's processed at its place in the transfer FIFO
+         post_bus_levels(0, evt::SUSPENDED, false);
+         mark_reset(reset_kind::BUS);
+         return 0;
+     case UDC_EVT_SUSPEND:
++        diag::bus(diag::bus_event::SUSPEND);
+         post_bus_levels(evt::SUSPENDED, evt::SUSPENDED);
+         return 0;
+     case UDC_EVT_RESUME:
++        diag::bus(diag::bus_event::RESUME);
+         post_bus_levels(0, evt::SUSPENDED);
+         return 0;
+     case UDC_EVT_SOF:
+         std::ignore = events().set(evt::SOF << slot_shift());
+         return 0;
+     case UDC_EVT_ERROR:
++        diag::bus(diag::bus_event::ERROR);
++        return 0;
+     default:
+         // there's nothing to do about them
+         return 0;
+@@ -595,6 +612,7 @@ bool udc_mac::process_ordered_events()
+         if (power_state() == power::state::L3_OFF) [[unlikely]]
+         {
+             LOG_DBG("EP %x event while bus off", udc_get_buf_info(buf)->ep);
++            diag::record(diag::EVENT_IGNORED, udc_get_buf_info(buf)->ep, udc_get_buf_info(buf)->err);
+             discard_ep_event(buf);
+             continue;
+         }
+@@ -603,6 +621,7 @@ bool udc_mac::process_ordered_events()
+         {
+             // the host is gone with the detach, so is the control transfer
+             LOG_DBG("EP %x event while detached", udc_get_buf_info(buf)->ep);
++            diag::record(diag::EVENT_IGNORED, udc_get_buf_info(buf)->ep, udc_get_buf_info(buf)->err);
+             discard_ep_event(buf);
+             continue;
+         }
+@@ -622,6 +641,7 @@ void udc_mac::process_ep_event(::net_buf* buf)
+     {
+         // closing the endpoint delivered the cancellations of the reported transfers
+         LOG_WRN("EP %x completion reported after closing", info.ep);
++        diag::record(diag::EVENT_IGNORED, info.ep, info.err);
+         discard_ep_event(buf);
+         return;
+     }
+@@ -630,10 +650,16 @@ void udc_mac::process_ep_event(::net_buf* buf)
+     {
+         // dequeued by a stall, or by a cancellation from another thread
+         LOG_DBG("EP %x transfer aborted", info.ep);
++        diag::record(diag::EP_ERROR, info.ep, info.err);
+     }
+     else if (info.err != 0)
+     {
+         LOG_ERR("EP %x error:%d", info.ep, info.err);
++        diag::record(diag::EP_ERROR, info.ep, info.err);
++    }
++    else
++    {
++        diag::success(info.ep);
+     }
+     complete_ep_transfer(buf, info.err == 0 ? transfer::outcome::SUCCESS
+                                             : transfer::outcome::CANCELLED);
+@@ -730,6 +756,10 @@ inline void udc_mac::process_resets(uint8_t resets)
+         // clear leftover pending ctrl data
+         ctrl_abort_data_in();
+     }
++    else
++    {
++        diag::bus_ignored(diag::bus_event::RESET);
++    }
+ }
+ 
+ //------------------------------------------------------------------------------------------------
+@@ -988,6 +1018,7 @@ inline void udc_mac::ctrl_stage_failed(::net_buf* buf)
+     const auto& info = *udc_get_buf_info(buf);
+     LOG_WRN("CTRL EP %x (stage %d) error: %d", info.ep,
+             info.setup * 0 + info.data * 1 + info.status * 2, info.err);
++    diag::record(diag::CTRL_ERROR, info.ep, info.err);
+     if constexpr (UDC_MANAGED_CTRL)
+     {
+         ctrl_release(buf);
+@@ -1003,7 +1034,9 @@ inline void udc_mac::ctrl_stage_failed(::net_buf* buf)
+ /// @param  next: the buffer of the stage that's skipped (managed), it's freed
+ void udc_mac::ctrl_stall(::net_buf* next, direction dir)
+ {
+-    std::ignore = ep_set_stall(endpoint::address::control(dir));
++    auto addr = endpoint::address::control(dir);
++    diag::record(diag::CTRL_STALL, addr, 0);
++    std::ignore = ep_set_stall(addr);
+     if constexpr (UDC_MANAGED_CTRL)
+     {
+         if (next)
+@@ -1042,6 +1075,7 @@ int udc_mac::ctrl_enqueue(::net_buf* buf)
      if (ret != 0)
      {
          LOG_ERR("Failed to enqueue ep 0x%02x: %d", udc_get_buf_info(buf)->ep, ret);
@@ -814,124 +992,43 @@ index 2560522..5d17368 100644
      }
      return ret;
  }
-@@ -142,6 +157,7 @@ udc_mac::udc_mac(const ::device* dev, size_t ctrl_ep_buf_size, usb::power::state
-     }
-     set_control_buffer(std::span<uint8_t>(ctrl_buf_->data, ctrl_buf_->size));
- 
-+    diag::set_mac(this);
-     set_driver_ctx();
- }
- 
-@@ -221,9 +237,14 @@ static int udc_mac_event_dispatch(const ::device*, const udc_event* event)
-     last_full = !message_queue().try_post(*event);
-     if (last_full)
-     {
-+        diag::record(diag::EVENT_DROPPED, 0, event->type);
-         __ASSERT_PRINT("udc_mac_msgq full\n");
-         __ASSERT_POST_ACTION();
-     }
-+    if (auto free_space = message_queue().free_space(); free_space < diag_msgq_min_free)
-+    {
-+        diag_msgq_min_free = free_space;
-+    }
- #if CONFIG_C2USB_UDC_MAC_LOG_LEVEL >= LOG_LEVEL_DBG
-     static auto min_free_msgq_space = message_queue().free_space();
-     if (auto free_space = message_queue().free_space(); free_space < min_free_msgq_space)
-@@ -366,6 +387,7 @@ uint16_t udc_mac::control_ep_max_packet_size(usb::speed speed) const
- void udc_mac::ctrl_stall(net_buf* buf, direction dir)
- {
-     auto addr = endpoint::address::control(dir);
-+    diag::record(diag::CTRL_STALL, addr, 0);
-     [[maybe_unused]] auto ret = ep_set_stall(addr);
- 
-     if constexpr (udc_managed_ctrl)
-@@ -533,6 +555,7 @@ void udc_mac::process_ctrl_ep_event(net_buf* buf, const udc_buf_info& info)
-         net_buf_unref(buf);
-         LOG_WRN("CTRL EP %x (stage %d) error: %d", info.ep,
-                 info.setup * 0 + info.data * 1 + info.status * 2, info.err);
-+        diag::record(diag::CTRL_ERROR, info.ep, info.err);
-     }
- }
- 
-@@ -563,6 +586,29 @@ void udc_mac::event_callback(const udc_event& event)
- 
- void udc_mac::process_event(const udc_event& event)
- {
-+    switch (event.type)
-+    {
-+    case UDC_EVT_RESET:
-+        diag::bus(diag::bus_event::RESET);
-+        break;
-+    case UDC_EVT_SUSPEND:
-+        diag::bus(diag::bus_event::SUSPEND);
-+        break;
-+    case UDC_EVT_RESUME:
-+        diag::bus(diag::bus_event::RESUME);
-+        break;
-+    case UDC_EVT_VBUS_READY:
-+        diag::bus(diag::bus_event::VBUS_ON);
-+        break;
-+    case UDC_EVT_VBUS_REMOVED:
-+        diag::bus(diag::bus_event::VBUS_OFF);
-+        break;
-+    case UDC_EVT_ERROR:
-+        diag::bus(diag::bus_event::ERROR);
-+        break;
-+    default:
-+        break;
-+    }
-     if (power_state() == power::state::L3_OFF) [[unlikely]]
-     {
-         // this event is also handled in the other states below
-@@ -664,6 +710,7 @@ void udc_mac::process_ctrl_ep(net_buf* buf, const udc_buf_info& info)
-     {
-         LOG_WRN("CTRL EP %x (stage %d) error: %d", info.ep,
-                 info.setup * 0 + info.data * 1 + info.status * 2, info.err);
-+        diag::record(diag::CTRL_ERROR, info.ep, info.err);
- 
-         if (info.setup or (info.data and (dir == direction::OUT)))
-         {
-@@ -794,6 +841,11 @@ void udc_mac::process_ep_event(net_buf* buf)
-         if (info.err != 0)
-         {
-             LOG_ERR("EP %x error:%d", info.ep, info.err);
-+            diag::record(diag::EP_ERROR, info.ep, info.err);
-+        }
-+        else
-+        {
-+            diag::success(info.ep);
-         }
-         for (uint8_t i = 0; i < ep_bufs_.size(); ++i)
-         {
-@@ -919,10 +971,12 @@ usb::result udc_mac::ep_transfer(const transfer& xfer, usb::direction dir)
- 
-     if ((dir == direction::IN) and (power_state() != power::state::L0_ON))
-     {
-+        diag::record(diag::EP_NO_POWER, addr, (int)power_state());
-         return result::network_down;
-     }
+@@ -1189,6 +1223,7 @@ usb::result udc_mac::ep_transfer(const transfer& xfer, usb::direction dir)
+     // it disables and dequeues the endpoint, so either this check fails, or the enqueue does.
      if (busy_flags_.test_and_set(addr))
      {
 +        diag::record(diag::EP_BUSY, addr, 0);
          return result::device_or_resource_busy;
      }
- 
-@@ -933,6 +987,7 @@ usb::result udc_mac::ep_transfer(const transfer& xfer, usb::direction dir)
+     if (not open_flags_.test(addr) or not ep_handle_current(xfer.endpoint()))
+@@ -1196,6 +1231,12 @@ usb::result udc_mac::ep_transfer(const transfer& xfer, usb::direction dir)
+         // the endpoint is closed or closing (e.g. called from its cancellation callback),
+         // or the handle belongs to a previous configuration
+         busy_flags_.clear(addr);
++        if (dir == direction::IN)
++        {
++            // not for OUT: functions re-arm their OUT endpoint from the cancellation of a close;
++            // 1: the endpoint is open, the handle is stale
++            diag::record(diag::EP_CLOSED, addr, open_flags_.test(addr) ? 1 : 0);
++        }
+         return result::connection_reset;
+     }
+     auto result = ep_submit(xfer, dir);
+@@ -1214,6 +1255,7 @@ inline usb::result udc_mac::ep_submit(const transfer& xfer, usb::direction dir)
+     auto* buf = udc_ep_buf_alloc(dev_, addr, 0);
+     if (buf == nullptr) [[unlikely]]
+     {
++        diag::record(diag::ENQUEUE_FAIL, addr, -ENOMEM);
+         return result::not_enough_memory;
+     }
+     buf->flags |= NET_BUF_EXTERNAL_DATA;
+@@ -1228,6 +1270,7 @@ inline usb::result udc_mac::ep_submit(const transfer& xfer, usb::direction dir)
      auto ret = udc_ep_enqueue(dev_, buf);
      if (ret != 0)
      {
 +        diag::record(diag::ENQUEUE_FAIL, addr, ret);
-         busy_flags_.clear(addr);
+         net_buf_unref(buf);
      }
      return usb::result(ret);
-@@ -1021,4 +1076,10 @@ bool udc_mac::setup_test_mode(uint8_t mode_selector)
-     return ret == 0;
- }
- 
-+extern "C" void c2usb_diag_dump_port(void)
-+{
-+    c2usb_log("  evt queue free=%u min=%u\n", (unsigned)message_queue().free_space(),
-+              (unsigned)diag_msgq_min_free);
-+}
-+
- } // namespace usb::df::zephyr
+-- 
+2.51.0
+

@@ -5,5 +5,5 @@ manifest:
   projects:
     - name: c2usb
       remote: IntergatedCircuits
-      revision: 3202b0c8d210a6a250790305ce031dd6814dee88
+      revision: 4c0686b857f4dd1ffd5b3231f719f3f51a973ec5
       import: true

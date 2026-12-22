@@ -57,6 +57,16 @@ float HidReportBleLatencyAvgMs = 0;
 
 bool UnreliableTransportTestMode = DEBUG_STRESS_TRANSPORT;
 
+// Reports dropped because the usb host is suspended. c2usb is not called for them, so its diagnostics don't see them.
+static uint32_t suspendedDropCount = 0;
+static uint32_t suspendedDropLastTime = 0;
+
+static void noteSuspendedDrop()
+{
+    suspendedDropCount++;
+    suspendedDropLastTime = Timer_GetCurrentTime();
+}
+
 extern "C" void Hid_DumpTransportState(void)
 {
 #if DEVICE_IS_UHK60
@@ -73,6 +83,9 @@ extern "C" void Hid_DumpTransportState(void)
     c2usb_log("  powerMode=%d usbUp=%d usbSuspended=%d\n",
         (int)CurrentPowerMode, (int)UsbState_TransportUp, (int)UsbState_HostIsSuspended);
     uint32_t now = Timer_GetCurrentTime();
+    if (suspendedDropCount) {
+        c2usb_log("  dropped while usb suspended: %u, last %u ms ago\n", (unsigned)suspendedDropCount, (unsigned)(now - suspendedDropLastTime));
+    }
     c2usb_log("  key life (ms ago): scan(%d)=%u queued=%u/forceQueued=%u/applied=%u action=%u delivered=%u\n",
         (int)KeyLifeTimes.scanActive, now - KeyLifeTimes.scan, now - KeyLifeTimes.queued,
         now - KeyLifeTimes.forceQueued, now - KeyLifeTimes.applied, now - KeyLifeTimes.action,
@@ -216,10 +229,16 @@ static errno_t sendUsb(hid::session *session, std::span<const uint8_t> payload, 
     if (session) {
         if (mayWakeHost && wakeUsbHostIfNeeded()) {
             LOG_INF("USB host is suspended; waking it, dropping report.");
+            noteSuspendedDrop();
             UsbSemaphore_Release(st, SemaphoreRelease_Delivered);
             err = 0;
         } else {
-            err = dropIfBusDown(session->send_report(payload).to_int(), st);
+            // c2usb would accept the report on a suspended bus and deliver it at resume.
+            errno_t ret = UsbState_HostIsSuspended ? -ENETDOWN : session->send_report(payload).to_int();
+            if (ret == -ENETDOWN) {
+                noteSuspendedDrop();
+            }
+            err = dropIfBusDown(ret, st);
         }
     }
     return err;
@@ -243,14 +262,6 @@ static ble_session *currentHostBleSession()
 {
     struct bt_conn *conn = currentHostBleConn();
     return conn ? ble_session::lookup_by_conn(conn) : nullptr;
-}
-
-// A notification carries at most MTU - 3 bytes. The payload may start with a report ID that isn't
-// sent, so this errs towards "doesn't fit".
-static bool fitsBleMtu(size_t payloadSize)
-{
-    struct bt_conn *conn = currentHostBleConn();
-    return conn && payloadSize + 3 <= bt_gatt_get_mtu(conn);
 }
 #endif
 
@@ -416,9 +427,8 @@ extern "C" errno_t Hid_SendKeyboardReport(const hid_keyboard_report_t *report)
     errno_t err = sendToSink(sink, &UsbSemaphore.keyboard, keyboard_app::usb_handle().session(), payload, rawBytes(report), true);
 
 #if DEVICE_IS_UHK80_RIGHT
-    // -ENOMEM also means that the ATT buffer pool is empty; only an MTU too small for NKRO
-    // (seen on Android) calls for the fallback.
-    if (sink == ReportSink_BleHid && err == -ENOMEM && !fitsBleMtu(payload.size())) {
+    // -EMSGSIZE: the MTU is too small for NKRO (seen on Android).
+    if (sink == ReportSink_BleHid && err == -EMSGSIZE) {
         LOG_WRN("keyboard NKRO mode fails, falling back to 6KRO");
 
         keyboard_buffer.reset_to(hid::protocol::REPORT, rollover_t::ROLLOVER_6_KEY);
