@@ -37,10 +37,22 @@ uint32_t Timer_GetCurrentTime(void)
 {
     return currentTime;
 }
+
+void Timer_WarpToWrapAround(uint32_t msBeforeWrap)
+{
+    currentTime = 0 - msBeforeWrap;
+}
 #else
+static uint32_t warpOffset;
+
 uint32_t Timer_GetCurrentTime(void)
 {
-    return k_uptime_get();
+    return (uint32_t)k_uptime_get() + warpOffset;
+}
+
+void Timer_WarpToWrapAround(uint32_t msBeforeWrap)
+{
+    warpOffset = (uint32_t)(0 - msBeforeWrap) - (uint32_t)k_uptime_get();
 }
 #endif
 

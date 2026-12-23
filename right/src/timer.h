@@ -24,4 +24,7 @@
     void Timer_Delay(uint32_t length);
 #endif
 
+    // testing aid: shifts Timer_GetCurrentTime so that it wraps around in msBeforeWrap
+    void Timer_WarpToWrapAround(uint32_t msBeforeWrap);
+
 #endif
