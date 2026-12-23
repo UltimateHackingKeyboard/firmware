@@ -58,7 +58,7 @@ char BUFFER[MAX_LOG_LENGTH]; \
 #define LOG_BACKPRESSURE_MAX_WAIT_MS 50
 
 static void uartLogBackpressure(void) {
-    if (Logger_PriorityHigh && !k_is_in_isr()) {
+    if ((Logger_PriorityHigh || Logger_PaceUart) && !k_is_in_isr()) {
         for (uint8_t i = 0; i < LOG_BACKPRESSURE_MAX_WAIT_MS && log_buffered_cnt() > LOG_BACKPRESSURE_MAX_BUFFERED; i++) {
             log_thread_trigger();
             k_msleep(1);

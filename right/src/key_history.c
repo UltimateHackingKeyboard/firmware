@@ -23,7 +23,7 @@ void KeyHistory_RecordPress(const key_state_t *keyState)
     const bool isMultitap = 
         keyState == lastPress.keyState
         && lastPress.doubletapState != DoubletapState_Blocked
-        && CurrentPostponedTime < lastPress.timestamp + Cfg.DoubletapTimeout;
+        && CurrentPostponedTime - lastPress.timestamp < Cfg.DoubletapTimeout;
     const bool isDoubletap = isMultitap &&
         (lastPress.doubletapState == DoubletapState_First || lastPress.doubletapState == DoubletapState_Multitap);
 

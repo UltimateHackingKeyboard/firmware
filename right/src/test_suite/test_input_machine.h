@@ -14,6 +14,9 @@ extern bool InputMachine_TimedOut;
 // Initialize the input machine for a new test
 void InputMachine_Start(const test_t *test);
 
+// Moves the test's delay schedule along with a clock jump of shiftMs
+void InputMachine_ShiftSchedule(uint32_t shiftMs);
+
 // Resolves a test-script key id string to slot/key. Shared with the left half's link-test
 // producer, so both sides read the same script identically.
 bool TestInput_ParseKeyId(const char *keyIdStr, uint8_t *slotId, uint8_t *keyId);

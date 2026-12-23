@@ -24,6 +24,7 @@ const test_module_t * const AllTestModules[] = {
     &TestModule_Transport,
     &TestModule_Link,
     &TestModule_MessengerFailure,
+    &TestModule_ClockWrap,
     // Always fails; uncomment to check that the framework reports failures.
     // &TestModule_Fail,
 };

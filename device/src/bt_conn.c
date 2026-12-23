@@ -417,7 +417,7 @@ void BtConn_UpdateConnectionLatencies(void) {
 static void youAreNotWanted(struct bt_conn *conn) {
     static uint32_t lastAttemptTime = 0;
     static bt_addr_le_t lastAddr = {0};
-    uint32_t currentTime = k_uptime_get_32();
+    uint32_t currentTime = Timer_GetCurrentTime();
 
     if (currentTime - lastAttemptTime < 1000 && BtAddrEq(bt_conn_get_dst(conn), &lastAddr)) {
         LOG_WRN("Refusing connenction %s (this is not a selected connection)(this is repeated attempt!)", GetPeerStringByConn(conn));
@@ -929,7 +929,7 @@ void BtConn_CheckConnectionSecurity(void) {
             continue;
         }
 
-        if (now >= pendingSecurityDeadlines[i]) {
+        if (!Timer_IsBefore(now, pendingSecurityDeadlines[i])) {
             LOG_WRN("No security established within timeout - disconnecting %s", GetPeerStringByConn(conn));
             pendingSecurityConns[i] = NULL;
             setPeerBondBroken(conn, true);

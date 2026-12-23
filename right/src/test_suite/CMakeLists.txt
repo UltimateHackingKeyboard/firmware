@@ -24,4 +24,5 @@ target_sources(${PROJECT_NAME} PRIVATE
     tests/test_fail.c
     tests/test_link.c
     tests/test_messenger_failure.c
+    tests/test_clock_wrap.c
 )

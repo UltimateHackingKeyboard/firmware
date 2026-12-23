@@ -63,6 +63,7 @@ int set_thread_priority_by_name(const char *thread_name, int new_priority) {
 #define LOG_THREAD_PRIORITY_LOW K_PRIO_PREEMPT(K_LOWEST_APPLICATION_THREAD_PRIO - 1)
 
 bool Logger_PriorityHigh = false;
+bool Logger_PaceUart = false;
 
 void Logger_SetPriority(bool high) {
     Logger_PriorityHigh = high;
