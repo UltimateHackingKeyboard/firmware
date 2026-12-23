@@ -336,6 +336,8 @@ static bool blockedByReportThrottle() {
         blockReasons |= THROTTLE_REASON_RETRY;
     }
 
+    UsbReportWindowEstimate = currentTime + MIN((int32_t)(UsbReportWindowEstimate - currentTime), USB_REPORT_WINDOW_MAX_AHEAD_MS);
+
     // To reduce mouse latency, don't construct report until we are close enough to transport window.
     if ((int32_t)(UsbReportWindowEstimate - currentTime) > USB_REPORT_WINDOW_LOOKAHEAD_MS) {
         uint32_t throttleUntil = UsbReportWindowEstimate - USB_REPORT_WINDOW_LOOKAHEAD_MS;
