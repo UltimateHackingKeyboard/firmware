@@ -308,7 +308,7 @@ static void sendActiveReports(bool resending) {
 static bool blockedByReportThrottle() {
     static uint32_t postponedMasks = 0;
     uint32_t currentTime = Timer_GetCurrentTime();
-    uint32_t blockedUntil = 0;
+    uint32_t blockedUntil = currentTime;
     bool blocked = false;
     uint8_t blockReasons = 0;
 
@@ -316,22 +316,22 @@ static bool blockedByReportThrottle() {
     // - we are not sending reports until last report is sent
     // - we resend if sent is not confirmed within timeout
     if (!UsbSemaphore_RecalculateIsReady()) {
-        blockedUntil = MAX(blockedUntil, currentTime + USB_SEMAPHORE_TIMEOUT);
+        blockedUntil = Timer_Max(blockedUntil, currentTime + USB_SEMAPHORE_TIMEOUT);
         blocked = true;
         blockReasons |= THROTTLE_REASON_SEMAPHORE;
     }
 
     // Configured delay - prevent firmware (macros and similar) from sending reports too fast -
     // some applications (esp. games) don't expect that.
-    if (currentTime < lastBasicReportTime + Cfg.KeystrokeDelay) {
+    if (currentTime - lastBasicReportTime < Cfg.KeystrokeDelay) {
         blockedUntil = lastBasicReportTime + Cfg.KeystrokeDelay;
         blocked = true;
         blockReasons |= THROTTLE_REASON_KEY_DELAY;
     }
 
     // If we are retrying too agressively, we may clog some USB hubs, so add a throttle in that case as well.
-    if (currentTime < retryThrottleTime) {
-        blockedUntil = MAX(retryThrottleTime, blockedUntil);
+    if (Timer_IsBefore(currentTime, retryThrottleTime)) {
+        blockedUntil = Timer_Max(retryThrottleTime, blockedUntil);
         blocked = true;
         blockReasons |= THROTTLE_REASON_RETRY;
     }
@@ -339,7 +339,7 @@ static bool blockedByReportThrottle() {
     // To reduce mouse latency, don't construct report until we are close enough to transport window.
     if ((int32_t)(UsbReportWindowEstimate - currentTime) > USB_REPORT_WINDOW_LOOKAHEAD_MS) {
         uint32_t throttleUntil = UsbReportWindowEstimate - USB_REPORT_WINDOW_LOOKAHEAD_MS;
-        blockedUntil = MAX(throttleUntil, blockedUntil);
+        blockedUntil = Timer_Max(throttleUntil, blockedUntil);
         blocked = true;
         blockReasons |= THROTTLE_REASON_WINDOW;
     }

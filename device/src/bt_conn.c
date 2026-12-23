@@ -931,7 +931,7 @@ void BtConn_CheckConnectionSecurity(void) {
             continue;
         }
 
-        if (now >= pendingSecurityDeadlines[i]) {
+        if (!Timer_IsBefore(now, pendingSecurityDeadlines[i])) {
             LOG_WRN("No security established within timeout - disconnecting %s", GetPeerStringByConn(conn));
             pendingSecurityConns[i] = NULL;
             setPeerBondBroken(conn, true);

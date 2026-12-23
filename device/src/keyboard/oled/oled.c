@@ -324,9 +324,9 @@ void oledUpdater() {
             static uint32_t nextUpdate = 0;
             uint32_t currentTime = Timer_GetCurrentTime();
             uint32_t stepTime = OLED_FADE_TIME / (255/OLED_FADE_STEP);
-            uint32_t sleepFor = MAX(nextUpdate, currentTime) - currentTime;
+            uint32_t sleepFor = MIN(Timer_Max(nextUpdate, currentTime) - currentTime, stepTime);
             nextUpdate = nextUpdate + stepTime;
-            nextUpdate = MAX(nextUpdate, currentTime);
+            nextUpdate = Timer_Max(nextUpdate, currentTime);
             k_sleep(K_MSEC(sleepFor));
         }
 

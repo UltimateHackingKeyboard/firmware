@@ -86,7 +86,7 @@ void PowerMode_Update() {
         }
 
         if (newPowerMode == PowerMode_LightSleep && CurrentPowerMode < PowerMode_LightSleep) {
-            uint32_t baseTime = MAX(lastWakeEvent, UsbReportUpdater_LastActivityTime);
+            uint32_t baseTime = Timer_Max(lastWakeEvent, UsbReportUpdater_LastActivityTime);
             if (Timer_GetCurrentTime() - baseTime >= LIGHT_SLEEP_NOHOST_WAKEUP_LENGTH) {
                 PowerMode_ActivateMode(newPowerMode, false, false, "power mode update");
             } else {

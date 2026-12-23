@@ -144,7 +144,7 @@ void BtManager_StartScanningAndAdvertisingAsync(bool wasAggresive, const char* e
             lastAggressiveTime = Timer_GetCurrentTime();
             aggressiveTries = MIN(aggressiveTries, 64);
             expDelay = MIN(maxDelay, minDelay << (aggressiveTries/2));
-        } else if (Timer_GetCurrentTime() < lastAggressiveTime + maxDelay + 100 ) {
+        } else if (Timer_GetCurrentTime() - lastAggressiveTime < maxDelay + 100) {
             aggressiveTries = aggressiveTries + 0;
             expDelay = minDelay;
         } else {

@@ -63,7 +63,7 @@ static inline void heapSwap(uint8_t i, uint8_t j) {
 }
 
 static void siftUp(uint8_t i) {
-    while (i > 0 && heap[parent(i)].time > heap[i].time) {
+    while (i > 0 && Timer_IsBefore(heap[i].time, heap[parent(i)].time)) {
         heapSwap(i, parent(i));
         i = parent(i);
     }
@@ -74,10 +74,10 @@ static void siftDown(uint8_t i) {
     uint8_t left = leftChild(i);
     uint8_t right = rightChild(i);
 
-    if (left < heapSize && heap[left].time < heap[minIdx].time) {
+    if (left < heapSize && Timer_IsBefore(heap[left].time, heap[minIdx].time)) {
         minIdx = left;
     }
-    if (right < heapSize && heap[right].time < heap[minIdx].time) {
+    if (right < heapSize && Timer_IsBefore(heap[right].time, heap[minIdx].time)) {
         minIdx = right;
     }
     if (minIdx != i) {
@@ -102,7 +102,7 @@ static void heapRemove(uint8_t i) {
         heap[i] = heap[heapSize];
         heapIndex[heap[i].event] = i;
         // May need to sift up or down depending on the replacement value
-        if (i > 0 && heap[parent(i)].time > heap[i].time) {
+        if (i > 0 && Timer_IsBefore(heap[i].time, heap[parent(i)].time)) {
             siftUp(i);
         } else {
             siftDown(i);
@@ -114,7 +114,7 @@ static void heapUpdate(uint8_t i, uint32_t newTime, const char* label) {
     uint32_t oldTime = heap[i].time;
     heap[i].time = newTime;
     heap[i].label = label;
-    if (newTime < oldTime) {
+    if (Timer_IsBefore(newTime, oldTime)) {
         siftUp(i);
     } else {
         siftDown(i);
@@ -325,7 +325,7 @@ void EventScheduler_Schedule(uint32_t at, event_scheduler_event_t evt, const cha
     uint8_t idx = heapIndex[evt];
     if (idx != HEAP_INDEX_NONE) {
         // Only update if the new time is earlier
-        if (at < heap[idx].time) {
+        if (Timer_IsBefore(at, heap[idx].time)) {
             heapUpdate(idx, at, label);
         }
     } else {
@@ -359,7 +359,7 @@ uint32_t EventScheduler_Process()
         // the peek + remove must not be interrupted mid-sift. processEvt() runs
         // outside the lock because it does heavy work and re-enters the scheduler.
         DISABLE_IRQ();
-        if (heapIsEmpty() || heap[0].time > Timer_GetCurrentTime()) {
+        if (heapIsEmpty() || Timer_IsBefore(Timer_GetCurrentTime(), heap[0].time)) {
             ENABLE_IRQ();
             break;
         }

@@ -562,7 +562,7 @@ static void uartLoop(void *arg1, void *arg2, void *arg3) {
 
         updateConnectionState(uartState);
 
-        if (currentTime >= lastPingSentTime + UART_BRIDGE_PING_INTERVAL) {
+        if (currentTime - lastPingSentTime >= UART_BRIDGE_PING_INTERVAL) {
             UartLink_WakeRx(&uartState->core);
             UartLink_SendWakeByte(&uartState->core);
             sendControl(uartState, UartControlByte_Ping, false);
@@ -592,7 +592,7 @@ static void uartLoop(void *arg1, void *arg2, void *arg3) {
 
             currentTime = Timer_GetCurrentTime();
             uint32_t resendDelay = UART_RESEND_DELAY + UART_FRAME_WIRE_TIME_MS(uartState->parser.txPosition);
-            bool ackOverdue = uartState->txState == UartTxState_WaitingForAck && currentTime >= uartState->lastMessageSentTime + resendDelay;
+            bool ackOverdue = uartState->txState == UartTxState_WaitingForAck && currentTime - uartState->lastMessageSentTime >= resendDelay;
             if (ackOverdue) {
                 LogWrn("Uart: didn't receive ack %d, resending (delay %d)\n", currentTime, resendDelay);
                 resend(uartState, true);
@@ -600,7 +600,7 @@ static void uartLoop(void *arg1, void *arg2, void *arg3) {
 
             // Must be taken after the resend, which restamps lastMessageSentTime
             if (uartState->txState == UartTxState_WaitingForAck) {
-                wakeTime = MIN(wakeTime, uartState->lastMessageSentTime + resendDelay);
+                wakeTime = Timer_Min(wakeTime, uartState->lastMessageSentTime + resendDelay);
             }
         } else {
             uartState->txState = UartTxState_Idle;
@@ -613,12 +613,12 @@ static void uartLoop(void *arg1, void *arg2, void *arg3) {
 
         uint32_t sleepEligibleAt = uartState->lastLinkActivity + bridgeHoldoffMs(uartState);
         bool idle = uartState->txState == UartTxState_Idle && uartState->rxState == UartRxState_Idle;
-        if (idle && currentTime < sleepEligibleAt) {
-            wakeTime = MIN(wakeTime, sleepEligibleAt);
+        if (idle && Timer_IsBefore(currentTime, sleepEligibleAt)) {
+            wakeTime = Timer_Min(wakeTime, sleepEligibleAt);
         }
 
-        if (wakeTime > currentTime) {
-            if (idle && currentTime >= sleepEligibleAt) {
+        if (Timer_IsBefore(currentTime, wakeTime)) {
+            if (idle && !Timer_IsBefore(currentTime, sleepEligibleAt)) {
                 UartLink_SleepRx(&uartState->core);
             }
             k_sem_take(&uartState->controlThreadSleeper, K_MSEC(wakeTime - currentTime));
