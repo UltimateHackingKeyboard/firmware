@@ -748,9 +748,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason) {
         }
     }
 
-    if (!BtManager_Stopped) {
-        BtManager_StartScanningAndAdvertisingAsync(true, "disconnected");
-    }
+    BtManager_StartScanningAndAdvertisingAsync(true, "disconnected");
 
     if (conn == auth_conn) {
         Trace_Printc("bu3");
@@ -1379,7 +1377,7 @@ void Bt_SetEnabled(bool enabled) {
 
     if (enabled) {
         LOG_WRN("Starting bluetooth on request.");
-        BtManager_StartScanningAndAdvertising();
+        BtManager_StartBt();
     } else {
         LOG_WRN("Shutting down bluetooth on request!");
         BtManager_StopBt();
