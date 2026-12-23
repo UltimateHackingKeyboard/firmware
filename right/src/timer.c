@@ -12,10 +12,14 @@
 #ifndef __ZEPHYR__
 static volatile uint32_t delayLength;
 static volatile uint32_t currentTime;
+static volatile uint32_t wrapCount;
 
 void PIT_TIMER_HANDLER(void)
 {
     currentTime++;
+    if (currentTime == 0) {
+        wrapCount++;
+    }
     ISR_LIFE_START(pitTimer);
     if (delayLength) {
         --delayLength;
@@ -36,6 +40,11 @@ void Timer_Init(void)
 uint32_t Timer_GetCurrentTime(void)
 {
     return currentTime;
+}
+
+uint32_t Timer_GetWrapCount(void)
+{
+    return wrapCount;
 }
 
 void Timer_WarpToWrapAround(uint32_t msBeforeWrap)

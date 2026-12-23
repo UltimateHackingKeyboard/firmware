@@ -20,6 +20,9 @@
     void Timer_Init(void);
     uint32_t Timer_GetCurrentTimeMicros(void);
     void Timer_SetCurrentTimeMicros(uint32_t *time);
+
+    // how many times Timer_GetCurrentTime has wrapped around since boot
+    uint32_t Timer_GetWrapCount(void);
 #endif
     // returns the current system uptime in milliseconds
     uint32_t Timer_GetCurrentTime(void);
