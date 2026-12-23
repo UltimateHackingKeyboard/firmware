@@ -526,7 +526,9 @@ static int cmd_uhk_printStatus(const struct shell *shell, size_t argc, char *arg
 
 static int cmd_uhk_diagnose(const struct shell *shell, size_t argc, char *argv[])
 {
+    Logger_PaceUart = true;
     Macros_DumpDiagnostics();
+    Logger_PaceUart = false;
     return 0;
 }
 
