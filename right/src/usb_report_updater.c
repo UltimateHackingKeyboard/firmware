@@ -102,6 +102,9 @@ uint8_t OutputModifiers;
 bool SuppressMods = false;
 bool SuppressKeys = false;
 
+static bool holdOtherInputDetected = false;
+static bool hasActiveLayerOsdHoldTrigger(void);
+
 usb_keyboard_reports_t NativeKeyboardReports = {
     .recomputeStateVectorMask = EventVector_NativeActions,
     .reportsUsedVectorMask = EventVector_NativeActionReportsUsed,
@@ -600,6 +603,15 @@ void UsbReportUpdater_MergeReports(void)
         MouseReport_MergeReports(&MouseControllerMouseReport, ActiveMouseReport);
     }
 
+    bool hasMouseActivity = ActiveMouseReport->x
+        || ActiveMouseReport->y
+        || ActiveMouseReport->wheelX
+        || ActiveMouseReport->wheelY
+        || ActiveMouseReport->buttons;
+    if (hasMouseActivity && hasActiveLayerOsdHoldTrigger()) {
+        holdOtherInputDetected = true;
+    }
+
     if (EventVector_IsSet(EventVector_MouseControllerKeyboardReportsUsed)) {
         KeyboardReport_MergeReports(&MouseControllerKeyboardReports.basic, ActiveKeyboardReport);
         ControlsReport_MergeReports(&MouseControllerKeyboardReports.controls, ActiveControlsReport);
@@ -725,8 +737,6 @@ static void handleLayerChanges() {
     }
 }
 
-static bool holdExtraKeyPressed = false;
-
 static bool hasActiveLayerOsdHoldTrigger(void)
 {
     if (ActiveLayerHeld) {
@@ -762,15 +772,15 @@ static bool hasActiveLayerOsdHoldTrigger(void)
     return false;
 }
 
-static void updateHoldExtraKeyPressed(void)
+static void updateHoldOtherInputState(void)
 {
     if (!hasActiveLayerOsdHoldTrigger()) {
-        holdExtraKeyPressed = false;
+        holdOtherInputDetected = false;
         return;
     }
 
     if (KeyState_GetPressedKeyCount() > 1) {
-        holdExtraKeyPressed = true;
+        holdOtherInputDetected = true;
     }
 }
 
@@ -795,9 +805,9 @@ layer_id_t UsbReportUpdater_GetPendingSecondaryLayer(void)
     return LayerId_None;
 }
 
-bool UsbReportUpdater_IsExtraKeyPressedDuringHold(void)
+bool UsbReportUpdater_IsOtherInputDuringHold(void)
 {
-    return holdExtraKeyPressed;
+    return holdOtherInputDetected;
 }
 
 static void updateActionStates() {
@@ -946,7 +956,7 @@ void UsbReportUpdater_UpdateActiveReports(void)
     }
     lastSomeonePostponing = currentSomeonePostponing;
 
-    updateHoldExtraKeyPressed();
+    updateHoldOtherInputState();
 }
 
 void justPreprocessInput(bool forcePostponer) {

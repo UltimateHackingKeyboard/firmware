@@ -100,8 +100,8 @@ void UsbCommand_GetKeyboardState(const uint8_t *GenericHidOutBuffer, uint8_t *Ge
     SetUsbTxBufferUint8(9, KeyState_GetPressedKeyCount());
     // Input modifiers used by the layer switcher, matching the active modifier layer.
     SetUsbTxBufferUint8(10, InputModifiersPrevious);
-    // Latched when another key is pressed during a layer/modifier hold, so brief taps are not missed by host polling.
-    SetUsbTxBufferUint8(11, UsbReportUpdater_IsExtraKeyPressedDuringHold() ? 1 : 0);
+    // Latched when another key is pressed or mouse activity happens during a layer/modifier hold.
+    SetUsbTxBufferUint8(11, UsbReportUpdater_IsOtherInputDuringHold() ? 1 : 0);
     // Pending secondary-role layer of a held dual-role key, or 0 if none.
     layer_id_t pendingLayer = UsbReportUpdater_GetPendingSecondaryLayer();
     SetUsbTxBufferUint8(12, pendingLayer == LayerId_None ? 0 : pendingLayer);
