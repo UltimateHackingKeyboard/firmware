@@ -25,6 +25,7 @@
     void PairingScreen_RegisterScancode(uint8_t scancode);
     void PairingScreen_AskForPassword(void);
     void PairingScreen_Feedback(const char* message);
+    void PairingScreen_UpdateKeymap(void);
     const rgb_t* PairingScreen_ActionColor(key_action_t* action);
 
 #endif
