@@ -725,6 +725,81 @@ static void handleLayerChanges() {
     }
 }
 
+static bool holdExtraKeyPressed = false;
+
+static bool hasActiveLayerOsdHoldTrigger(void)
+{
+    if (ActiveLayerHeld) {
+        return true;
+    }
+
+    for (uint8_t slotId = 0; slotId < SLOT_COUNT; slotId++) {
+        for (uint8_t keyId = 0; keyId < MAX_KEY_COUNT_PER_MODULE; keyId++) {
+            key_state_t *keyState = &KeyStates[slotId][keyId];
+            if (!KeyState_Active(keyState)) {
+                continue;
+            }
+
+            key_action_t *action = &actionCache[slotId][keyId].action;
+            if (action->type == KeyActionType_SwitchLayer) {
+                if (action->switchLayer.mode == SwitchLayerMode_Hold
+                    || action->switchLayer.mode == SwitchLayerMode_HoldAndDoubleTapToggle) {
+                    return true;
+                }
+            } else if (action->type == KeyActionType_Keystroke) {
+                if (action->keystroke.secondaryRole
+                    && (keyState->secondaryState == SecondaryRoleState_DontKnowYet
+                        || keyState->secondaryState == SecondaryRoleState_Secondary)) {
+                    return true;
+                }
+                if (action->keystroke.scancode == 0 && action->keystroke.modifiers != 0) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+static void updateHoldExtraKeyPressed(void)
+{
+    if (!hasActiveLayerOsdHoldTrigger()) {
+        holdExtraKeyPressed = false;
+        return;
+    }
+
+    if (KeyState_GetPressedKeyCount() > 1) {
+        holdExtraKeyPressed = true;
+    }
+}
+
+layer_id_t UsbReportUpdater_GetPendingSecondaryLayer(void)
+{
+    for (uint8_t slotId = 0; slotId < SLOT_COUNT; slotId++) {
+        for (uint8_t keyId = 0; keyId < MAX_KEY_COUNT_PER_MODULE; keyId++) {
+            key_state_t *keyState = &KeyStates[slotId][keyId];
+            if (!KeyState_Active(keyState)
+                || keyState->secondaryState != SecondaryRoleState_DontKnowYet) {
+                continue;
+            }
+
+            key_action_t *action = &actionCache[slotId][keyId].action;
+            if (action->type == KeyActionType_Keystroke
+                && IS_SECONDARY_ROLE_LAYER_SWITCHER(action->keystroke.secondaryRole)) {
+                return SECONDARY_ROLE_LAYER_TO_LAYER_ID(action->keystroke.secondaryRole);
+            }
+        }
+    }
+
+    return LayerId_None;
+}
+
+bool UsbReportUpdater_IsExtraKeyPressedDuringHold(void)
+{
+    return holdExtraKeyPressed;
+}
+
 static void updateActionStates() {
     uint8_t previousMods = NativeKeyboardReports.basic.modifiers | NativeKeyboardReports.inputModifiers;
     UsbReportUpdater_ResetKeyboardReports(&NativeKeyboardReports);
@@ -870,6 +945,8 @@ void UsbReportUpdater_UpdateActiveReports(void)
         EventVector_Set(EventVector_Postponer);
     }
     lastSomeonePostponing = currentSomeonePostponing;
+
+    updateHoldExtraKeyPressed();
 }
 
 void justPreprocessInput(bool forcePostponer) {
