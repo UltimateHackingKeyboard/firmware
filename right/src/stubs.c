@@ -31,6 +31,7 @@
     ATTRS void Oled_RequestRedraw() {};
     ATTRS void RoundTripTest_Run() {};
     ATTRS void PairingScreen_Feedback(const char* message) {};
+    ATTRS void PairingScreen_UpdateKeymap(void) {};
     ATTRS void StateSync_CheckFirmwareVersions() {};
     ATTRS void StateSync_CheckDongleProtocolVersion() {};
     ATTRS void Trace(char a) {};

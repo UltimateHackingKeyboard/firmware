@@ -11,6 +11,8 @@
 #include "macros/status_buffer.h"
 #include "ledmap.h"
 #include "keymap_pairing.h"
+#include "event_scheduler.h"
+#include "timer.h"
 
 static widget_t splitterWidget;
 static widget_t questionLine;
@@ -33,6 +35,19 @@ static void activateKeymap() {
     Keymap_ActivatePairingKeymap();
     Ledmap_SetTemporaryLedBacklightingMode(BacklightingMode_Numpad);
     Ledmap_UpdateBacklightLeds();
+}
+
+// Bt callbacks run in the bt thread, so the keymap switch itself is handed over to the main thread.
+static void requestKeymapUpdate() {
+    EventScheduler_Reschedule(Timer_GetCurrentTime(), EventSchedulerEvent_UpdatePairingKeymap, "Pairing keymap update");
+}
+
+void PairingScreen_UpdateKeymap(void) {
+    if (InteractivePairingInProgress) {
+        activateKeymap();
+    } else {
+        deactivateKeymap();
+    }
 }
 
 static void updatePasswordText(void)
@@ -75,7 +90,7 @@ void PairingScreen_Feedback(const char* message)
 {
     InteractivePairingInProgress = false;
     NotifyPrintf("%s", message);
-    deactivateKeymap();
+    requestKeymapUpdate();
 }
 
 const rgb_t* PairingScreen_ActionColor(key_action_t* action) {
@@ -142,7 +157,7 @@ void PairingScreen_AskForPassword(void)
     passwordCharCount = 0;
     updatePasswordText();
     ScreenManager_ActivateScreen(ScreenId_Pairing);
-    activateKeymap();
+    requestKeymapUpdate();
 }
 
 void PairingScreen_Init(void)

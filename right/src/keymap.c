@@ -36,7 +36,7 @@ uint8_t CurrentKeymapIndex = 0;
 
 void SwitchKeymapById(uint8_t index, bool resetLayerStack)
 {
-    if (!AppliedUserConfigBuffer.isValid) {
+    if (!AppliedUserConfigBuffer.isValid || index >= AllKeymapsCount) {
         EventVector_Unset(EventVector_KeymapReloadNeeded);
         return;
     }
