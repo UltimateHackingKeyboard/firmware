@@ -16,7 +16,7 @@
 
 // Registering events
 void KeyHistory_RecordPress(const key_state_t *keyState);
-void KeyHistory_RecordChordPress(const key_state_t *keyState, const chord_def_t *chord);
+void KeyHistory_RecordChordPress(const chord_def_t *chord);
 void KeyHistory_RecordRelease(const key_state_t *keyState);
 
 // Querying data

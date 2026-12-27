@@ -751,14 +751,8 @@ static void updateActionStates() {
             }
              
             preprocessKeyState(keyState, false);
-        }
-    }
 
-    for (uint8_t slotId=0; slotId<SLOT_COUNT; slotId++) {
-        for (uint8_t keyId=0; keyId<MAX_KEY_COUNT_PER_MODULE; keyId++) {
-            key_state_t *keyState = &KeyStates[slotId][keyId];
             key_action_cached_t *cachedAction;
-            const chord_def_t *activatedChord = NULL;
 
             if(KEYSTATE_KEYINACTIVE(keyState)) {
                 continue;
@@ -771,58 +765,62 @@ static void updateActionStates() {
                     DEBUG_KEY_LIFE(action);
                 }
 
-                // Here we handle the chords
-                uint8_t layerInEffect = Postponer_LastKeyLayer != 255 && PostponerCore_IsActive()
-                    ? Postponer_LastKeyLayer : ActiveLayer;
-                chord_resolution_t chordRes = CurrentKeymap[layerInEffect][slotId][keyId].isPartOfChord
-                    ? Chords_Driver(keyState, layerInEffect, &activatedChord) : ChordResolution_Failed;
-                if (chordRes == ChordResolution_Resolved) {
-                    actionCache[slotId][keyId].action = activatedChord->action;
-                    KeyHistory_RecordChordPress(keyState, activatedChord);
-                }
-                else if (chordRes == ChordResolution_Wait) {
-                    actionCache[slotId][keyId].action = (key_action_t){.type = KeyActionType_None};
-                    EventVector_Set(EventVector_NativeActionsPostponing);
-                }
-                else if (chordRes == ChordResolution_Failed && KeyState_ActivatedNow(keyState)) {
-                    // cache action so that key's meaning remains the same as long
-                    // as it is pressed
-                    actionCache[slotId][keyId].modifierLayerMask = 0;
-                    ++keyState->activationId;
-                    KeyHistory_RecordPress(keyState);
-
-                    if (CurrentPowerMode > PowerMode_LastAwake && CurrentPowerMode <= PowerMode_LightSleep) {
-                        PowerMode_ActivateMode(PowerMode_Awake, false, true, "key action wakeup");
+                if (KeyState_ActivatedNow(keyState)) {
+                    chord_chamber_type_t chamber = ChordChamberType_None;
+                    const chord_def_t *chord;
+                    if (CurrentKeymap[ActiveLayer][slotId][keyId].isPartOfChord) {
+                        chamber = Chords_GetChamberedChordAction(&chord, keyState);
                     }
+                    else if (chamber == ChordChamberType_Carrier) {
+                        keyState->pressIsChord = true;
+                        KeyHistory_RecordChordPress(chord);
+                        actionCache[slotId][keyId].action = chord->action;
+                    }
+                    else if (chamber == ChordChamberType_Filler) {
+                        keyState->pressIsChord = true;
+                        actionCache[slotId][keyId].action = (key_action_t){.type = KeyActionType_None};
+                    }
+                    else if (chamber == ChordChamberType_None) {
+                        KeyHistory_RecordPress(keyState);
 
-                    if (Postponer_LastKeyLayer != 255 && PostponerCore_IsActive()) {
-                        actionCache[slotId][keyId].action = CurrentKeymap[Postponer_LastKeyLayer][slotId][keyId].action;
-                        Postponer_LastKeyLayer = 255;
-                    } else if (Cfg.LayerConfig[ActiveLayer].modifierLayerMask != 0) {
-                        if (CurrentKeymap[ActiveLayer][slotId][keyId].action.type != KeyActionType_None) {
-                            actionCache[slotId][keyId].action = CurrentKeymap[ActiveLayer][slotId][keyId].action;
-                            actionCache[slotId][keyId].modifierLayerMask = ActiveLayerModifierMask;
-                        } else {
-                            actionCache[slotId][keyId].action = CurrentKeymap[LayerId_Base][slotId][keyId].action;
+                        // cache action so that key's meaning remains the same as long
+                        // as it is pressed
+                        actionCache[slotId][keyId].modifierLayerMask = 0;
+                        ++keyState->activationId;
+
+                        if (CurrentPowerMode > PowerMode_LastAwake && CurrentPowerMode <= PowerMode_LightSleep) {
+                            PowerMode_ActivateMode(PowerMode_Awake, false, true, "key action wakeup");
                         }
-                    } else {
-                        actionCache[slotId][keyId].action = CurrentKeymap[ActiveLayer][slotId][keyId].action;
+
+                        if (Postponer_LastKeyLayer != 255 && PostponerCore_IsActive()) {
+                            actionCache[slotId][keyId].action = CurrentKeymap[Postponer_LastKeyLayer][slotId][keyId].action;
+                            Postponer_LastKeyLayer = 255;
+                        } else if (Cfg.LayerConfig[ActiveLayer].modifierLayerMask != 0) {
+                            if (CurrentKeymap[ActiveLayer][slotId][keyId].action.type != KeyActionType_None) {
+                                actionCache[slotId][keyId].action = CurrentKeymap[ActiveLayer][slotId][keyId].action;
+                                actionCache[slotId][keyId].modifierLayerMask = ActiveLayerModifierMask;
+                            } else {
+                                actionCache[slotId][keyId].action = CurrentKeymap[LayerId_Base][slotId][keyId].action;
+                            }
+                        } else {
+                            actionCache[slotId][keyId].action = CurrentKeymap[ActiveLayer][slotId][keyId].action;
+                        }
+                        if (Postponer_LastKeyMods != 0) {
+                            actionCache[slotId][keyId].action.keystroke.modifiers = Postponer_LastKeyMods;
+                            Postponer_LastKeyMods = 0;
+                        }
+                        handleEventInterrupts(keyState);
                     }
-                    if (Postponer_LastKeyMods != 0) {
-                        actionCache[slotId][keyId].action.keystroke.modifiers = Postponer_LastKeyMods;
-                        Postponer_LastKeyMods = 0;
-                    }
-                    handleEventInterrupts(keyState);
                 }
 
                 cachedAction = &actionCache[slotId][keyId];
 
                 Trace_Printc("w3");
-                // apply base-layer holds, but only if the key is not currenty applying another action
-                // Also, don't apply layers from keys currently undergoing chord evaluation
-                if (chordRes != ChordResolution_Wait && cachedAction->action.type == KeyActionType_None) {
+                // apply base-layer holds
+                if (!keyState->pressIsChord) {
                     applyLayerHolds(keyState, &CurrentKeymap[LayerId_Base][slotId][keyId].action);
                 }
+                
                 Trace_Printc("w4");
 
                 //apply active-layer action
@@ -831,6 +829,7 @@ static void updateActionStates() {
                 if (KeyState_DeactivatedNow(keyState)) {
                     KeyHistory_RecordRelease(keyState);
                     keyState->secondaryState = SecondaryRoleState_DontKnowYet;
+                    keyState->pressIsChord = false;
                 }
                 keyState->previous = keyState->current;
                 Trace_Printc("w5");

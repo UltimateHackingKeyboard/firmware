@@ -2,6 +2,7 @@
 #include "config_manager.h"
 #include "key_history.h"
 #include "postponer.h"
+#include "utils.h"
 
 typedef enum {
     HistoryEventType_Key,
@@ -10,7 +11,6 @@ typedef enum {
 
 typedef struct {
     const chord_def_t *chord;
-    const key_state_t *chord_keys[MAX_CHORD_KEYS];
 } ATTR_PACKED previous_chord_event_type_t;
 
 typedef struct {
@@ -44,7 +44,7 @@ void KeyHistory_RecordPress(const key_state_t *keyState)
     };
 }
 
-void KeyHistory_RecordChordPress(const key_state_t *keyState, const chord_def_t *chord)
+void KeyHistory_RecordChordPress(const chord_def_t *chord)
 {
     const bool isSameChord = 
         lastPress.eventType == HistoryEventType_Chord
@@ -58,7 +58,6 @@ void KeyHistory_RecordChordPress(const key_state_t *keyState, const chord_def_t 
     lastPress = (previous_event_type_t) {
         .eventType = HistoryEventType_Chord,
         .event.chord = {
-            .chord_keys = { keyState, NULL, NULL, NULL, NULL },
             .chord = chord,
         },
         .timestamp = CurrentPostponedTime,
@@ -75,10 +74,10 @@ void KeyHistory_RecordRelease(const key_state_t *keyState)
         }
     }
     else if (lastPress.eventType == HistoryEventType_Chord) {
+        uint8_t keyId = Utils_KeyStateToKeyId(keyState);
         bool breaksMulti = true;
-        for (uint8_t i = 0; i < MAX_CHORD_KEYS; ++i) {
-            if (lastPress.event.chord.chord_keys[i] == NULL) break;
-            if (lastPress.event.chord.chord_keys[i] == keyState ) {
+        for (uint8_t i = 0; i < lastPress.event.chord.chord->keyCount; ++i) {
+            if (lastPress.event.chord.chord->keys[i] == keyId ) {
                     breaksMulti = false;
                     break;
             }

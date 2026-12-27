@@ -403,7 +403,8 @@ static macro_result_t processUnToggleLayerCommand()
     return MacroResult_Finished;
 }
 
-static macro_result_t processHoldLayer(uint8_t layer, uint8_t keymap, uint16_t timeout)
+// Negative timeout produces infinite waits
+static macro_result_t processHoldLayer(uint8_t layer, uint8_t keymap, int32_t timeout)
 {
     if (!S->as.actionActive) {
         S->as.actionActive = true;
@@ -412,8 +413,9 @@ static macro_result_t processHoldLayer(uint8_t layer, uint8_t keymap, uint16_t t
         return MacroResult_Waiting;
     }
     else {
-        if (Macros_CurrentMacroKeyIsActive() && (Timer_GetElapsedTime(&S->ms.currentMacroStartTime) < timeout || S->ms.macroInterrupted)) {
-            if (!S->ms.macroInterrupted) {
+        if (Macros_CurrentMacroKeyIsActive() 
+            && (timeout < 0 || (int32_t)Timer_GetElapsedTime(&S->ms.currentMacroStartTime) < timeout || S->ms.macroInterrupted)) {
+            if (!S->ms.macroInterrupted && timeout >= 0) {
                 Macros_SleepTillTime(S->ms.currentMacroStartTime + timeout, "Macros - holdLayer timeout");
             }
             Macros_SleepTillKeystateChange();
@@ -440,7 +442,7 @@ static macro_result_t processHoldLayerCommand(parser_context_t* ctx)
         return MacroResult_Finished;
     }
 
-    return processHoldLayer(layer, keymap, 0xFFFF);
+    return processHoldLayer(layer, keymap, -1);
 }
 
 static macro_result_t processHoldLayerMaxCommand(parser_context_t* ctx)
@@ -471,7 +473,7 @@ static macro_result_t processHoldKeymapLayerCommand(parser_context_t* ctx)
         return MacroResult_Finished;
     }
 
-    return processHoldLayer(layer, keymap, 0xFFFF);
+    return processHoldLayer(layer, keymap, -1);
 }
 
 static macro_result_t processHoldKeymapLayerMaxCommand(parser_context_t* ctx)

@@ -195,6 +195,8 @@ static const lookup_record_t lookup_table[] = {
         {"find", HID_KEYBOARD_SC_FIND, scType_basic},
         {"graveAccentAndTilde", HID_KEYBOARD_SC_GRAVE_ACCENT_AND_TILDE, scType_basic},
         {"help", HID_KEYBOARD_SC_HELP, scType_basic},
+        {"historyBack", CONSUMER_BROWSER_BACK, scType_media},
+        {"historyForward", CONSUMER_BROWSER_FORWARD, scType_media},
         {"home", HID_KEYBOARD_SC_HOME, scType_basic},
         {"insert", HID_KEYBOARD_SC_INSERT, scType_basic},
         {"international1", HID_KEYBOARD_SC_INTERNATIONAL1, scType_basic},

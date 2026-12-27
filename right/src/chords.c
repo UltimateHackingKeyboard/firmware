@@ -19,11 +19,7 @@ typedef enum {
 chord_def_t Chords[MAX_CHORDS_COUNT];
 uint8_t Chords_Count = 0;
 
-static struct {
-    const key_state_t *initialKey;
-    uint32_t pressTime;
-    uint32_t releaseTime;
-} ResolutionState;
+const chord_def_t *chamberedChord = NULL;
 
 static inline void sortKeys(chord_keys_t keys, uint8_t keyCount)
 {
@@ -119,6 +115,7 @@ I might do that later.
 */
 bool Chords_TryAddChord(layer_id_t layer, chord_keys_t keys, uint8_t keyCount, key_action_t *action)
 {
+    const uint8_t carrier = keys[0];
     sortKeys(keys, keyCount);
 
     // Find a spot
@@ -136,6 +133,7 @@ bool Chords_TryAddChord(layer_id_t layer, chord_keys_t keys, uint8_t keyCount, k
         }
         // Just overwrite action, the rest of the chord is already in place
         Chords[i].action = *action;
+        Chords[i].carrierKey = carrier;
         return true;
     }
 
@@ -158,6 +156,7 @@ bool Chords_TryAddChord(layer_id_t layer, chord_keys_t keys, uint8_t keyCount, k
     chord->keyCount = keyCount;
     chord->layer = layer;
     chord->action = *action;
+    chord->carrierKey = carrier;
     markKeysAsPartsOfChord(chord);
     return true;
 }
@@ -241,62 +240,67 @@ void Chords_ResetChords() {
     Chords_Count = 0;
 }
 
-chord_resolution_t Chords_Driver(key_state_t *keyState, layer_id_t layer, const chord_def_t **out_matchedChord)
+chord_resolution_t Chords_DetectChord(const chord_def_t **out_matchedChord, layer_id_t layer, bool isLastChance)
 {
-    const uint8_t thisKeyId = Utils_KeyStateToKeyId(keyState);
-    if (Cfg.Chords_MinimumIdleTime + KeyHistory_GetLastActivationTime() > CurrentPostponedTime) {
+    if (chamberedChord != NULL) {
         return ChordResolution_Failed;
     }
-    if (KeyState_ActivatedNow(keyState) && ResolutionState.initialKey == NULL) {
-        ResolutionState.initialKey = keyState;
-        ResolutionState.pressTime = CurrentPostponedTime;
-    }
-    else if (ResolutionState.initialKey != keyState) {
+    if (Cfg.Chords_MinimumIdleTime + KeyHistory_GetLastActivationTime() > CurrentPostponedTime) {
         return ChordResolution_Failed;
     }
 
     chord_keys_t pressedKeys;
-    uint8_t keyCount = PostponerQuery_GetPendingKeypresses(pressedKeys + 1, MAX_CHORD_KEYS - 1, ResolutionState.pressTime + Cfg.Chords_Timeout) + 1;
+    uint8_t keyCount = PostponerQuery_GetLeadingContiguousPresses(pressedKeys, MAX_CHORD_KEYS, Cfg.Chords_Timeout);
 
-    pressedKeys[0] = thisKeyId;
-
-    // It is interesting to know if we have duplicates because we cannot have chords with duplicates,
-    // and the duplicate will prevent any future events from completing a chord.
-    bool hasDuplicate = PostponerQuery_ContainsKeyId(pressedKeys[0]);
-    for (uint8_t i = 1; i < keyCount; ++i) {
-        for (uint8_t j = 0; j < i; ++j) {
-            if (pressedKeys[i] == pressedKeys[j]) {
-                keyCount = i;
-                hasDuplicate = true;
-                break;
-            }
-        }
-    }
-
-    const bool pressIntervalIsOver = ResolutionState.pressTime + Cfg.Chords_Timeout <= Timer_GetCurrentTime();
-
-    chord_search_result_t searchRes = searchForChordAction(out_matchedChord, layer, pressedKeys, keyCount, pressIntervalIsOver || hasDuplicate);
-
-    if (searchRes & ChordSearch_Partial) {
-        // There is an unhandled edge case here:  If two chords are defined, one being a subset of the other, the smaller one cannot trigger instantly,
-        // but has to wait to see if the larger one is pressed instead.  So far so good, but if a key outside the larger chord is pressed before timeout,
-        // the smaller chord won't trigger at all because there is now no match anymore, with the unchorded key.
-        // This could be dealt with by creeping up on the chord size every check, possibly with a cached size checked stored in ResolutionState,
-        // but it's complex for a pretty limited edge case.
-        EventScheduler_Schedule(ResolutionState.pressTime + Cfg.Chords_Timeout, EventSchedulerEvent_NativeActions, "NativeActions - Chord Press Interval");
+    if (keyCount < 2) {
+        if (isLastChance) return ChordResolution_Failed;
         return ChordResolution_Wait;
     }
 
-    // No reason to wait anymore, we resolve one way or the other.    
-    memset((void *)&ResolutionState, 0, sizeof(ResolutionState));
-    // Fake activation of the key now.
-    keyState->current = true;
-    keyState->previous = false;
+    // Creeping up on the chord count rather than just checking the largest possible chord.
+    // This solves the edge case where a chord which is a subset of another chord cannot trigger if anything
+    // else is pressed before the chord timeout
+    chord_search_result_t searchRes;
+    const chord_def_t *largestMatch = NULL;
+    for (uint8_t i = 2; i <= keyCount; ++i) {
+        searchRes = searchForChordAction(&largestMatch, layer, pressedKeys, keyCount, isLastChance && i == keyCount);
+        if (!(searchRes | ChordSearch_Partial)) {
+            break;
+        }
+    }
 
-    if (searchRes & ChordSearch_Exact) {
-        PostponerExtended_ConsumePendingKeypresses(keyCount - 1);
+    if (!isLastChance && searchRes | ChordSearch_Partial) {
+        return ChordResolution_Wait;
+    }
+
+    if (largestMatch != NULL) {
+        *out_matchedChord = largestMatch;
         return ChordResolution_Resolved;
     }
 
     return ChordResolution_Failed;
+}
+
+chord_resolution_t Chords_Driver(key_state_t *keyState, layer_id_t layer, const chord_def_t **out_matchedChord)
+{
+    return ChordResolution_Failed;
+}
+
+void Chords_ChamberChord(const chord_def_t *chordToChamber)
+{
+    chamberedChord = chordToChamber;
+}
+
+chord_chamber_type_t Chords_GetchamberedChordAction(const chord_def_t **out_chord, const key_state_t * keyState)
+{
+    if (chamberedChord == NULL) {
+        return ChordChamberType_None;
+    }
+    const uint8_t keyId = Utils_KeyStateToKeyId(keyState);
+    if ( keyId == chamberedChord->carrierKey ) {
+        *out_chord = chamberedChord;
+        chamberedChord = NULL;
+        return ChordChamberType_Carrier;
+    }
+    return ChordChamberType_Filler;
 }
