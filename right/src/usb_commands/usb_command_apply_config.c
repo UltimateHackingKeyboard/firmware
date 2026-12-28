@@ -19,6 +19,9 @@
 #include "state_sync.h"
 #include "event_scheduler.h"
 #include "host_connection.h"
+#if DEVICE_IS_UHK80_RIGHT
+#include "bt_advertise.h"
+#endif
 #endif
 
 char oldKeymapAbbreviation[KEYMAP_ABBREVIATION_LENGTH];
@@ -100,6 +103,9 @@ void UsbCommand_ApplyFactory(const uint8_t *GenericHidOutBuffer, uint8_t *Generi
     if (DEVICE_IS_UHK80_RIGHT) {
         HostConnections_ApplyBonds("factory config applied");
     }
+#if DEVICE_IS_MASTER
+    BtAdvertise_UpdateName();
+#endif
 #endif
 
     LedManager_FullUpdate();
@@ -150,6 +156,9 @@ static uint8_t applyConfig(const uint8_t *GenericHidOutBuffer, uint8_t *GenericH
 
 #ifdef __ZEPHYR__
     StateSync_ResetConfig();
+#if DEVICE_IS_MASTER
+    BtAdvertise_UpdateName();
+#endif
 #endif
 
     // Switch to the keymap of the updated configuration of the same name or the default keymap.

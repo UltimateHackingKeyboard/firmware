@@ -58,6 +58,10 @@ void BtPair_SetRemoteOob(const struct bt_le_oob* oob) {
 #ifdef CONFIG_BT_CENTRAL
 void BtPair_PairCentral() {
     BT_TRACE_AND_ASSERT("bp2");
+    if (Settings_BtDisabled) {
+        BtPair_EndPairing(false, "Bluetooth is disabled");
+        return;
+    }
     BtPair_PairingAsCentral = true;
     Settings_Reload();
     bt_le_oob_set_sc_flag(true);
@@ -71,6 +75,10 @@ void BtPair_PairCentral() {
 #ifdef CONFIG_BT_PERIPHERAL
 void BtPair_PairPeripheral() {
     BT_TRACE_AND_ASSERT("bp3");
+    if (Settings_BtDisabled) {
+        BtPair_EndPairing(false, "Bluetooth is disabled");
+        return;
+    }
     BtPair_PairingAsCentral = false;
     Settings_Reload();
     bt_le_oob_set_sc_flag(true);

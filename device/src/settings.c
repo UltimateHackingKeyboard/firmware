@@ -17,6 +17,7 @@ bool RightAddressIsSet = false;
 
 uint16_t Settings_MaxVoltage = 0;
 uart_debug_mode_t Settings_UartDebugMode = UartDebugMode_I2CMode;
+bool Settings_BtDisabled = false;
 
 static void setRightAddressIsSet(bool isSet) {
     if (RightAddressIsSet != isSet) {
@@ -73,6 +74,14 @@ static int uartDebug(const char *name, size_t len, settings_read_cb read_cb, voi
     return 0;
 }
 
+// Presence of the key means disabled; its value is ignored. (Zephyr treats a zero-length write as a delete.)
+static int bt(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg) {
+    if (strcmp(name, "disabled") == 0) {
+        Settings_BtDisabled = true;
+    }
+    return 0;
+}
+
 
 struct settings_handler settingsHandler = {
     .name = "uhk/addr",
@@ -89,12 +98,18 @@ struct settings_handler uartDebugHandler = {
     .h_set = uartDebug,
 };
 
+struct settings_handler btHandler = {
+    .name = "uhk/bt",
+    .h_set = bt,
+};
+
 void InitSettings(void) {
     DongleLeds_Update();
     settings_subsys_init();
     settings_register(&settingsHandler);
     settings_register(&otherHandler);
     settings_register(&uartDebugHandler);
+    settings_register(&btHandler);
     settings_load();
 }
 
@@ -113,6 +128,10 @@ static bool shouldDeleteKey(const char *key) {
     protectedKey = "uhk/addr/left";
     protectedAddr = &Peers[PeerIdLeft].addr;
 #endif
+
+    if (strcmp(key, SETTINGS_BT_DISABLED_KEY) == 0) {
+        return false;
+    }
 
     if (protectedAddr == NULL || protectedKey == NULL) {
         return true;

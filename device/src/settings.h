@@ -6,6 +6,10 @@
     #include <stdbool.h>
     #include <stdint.h>
 
+// Macros:
+
+    #define SETTINGS_BT_DISABLED_KEY "uhk/bt/disabled"
+
 // Typedefs:
 
     typedef enum {
@@ -26,6 +30,7 @@
 
 
     extern uart_debug_mode_t Settings_UartDebugMode;
+    extern bool Settings_BtDisabled;
     extern bool RightAddressIsSet;
 
 #endif // __SETTINGS_H__

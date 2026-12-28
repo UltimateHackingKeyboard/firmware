@@ -16,18 +16,28 @@
 #include <zephyr/kernel.h>
 #include "right/src/bt_defs.h"
 #include "bt_health.h"
+#include "bt_manager.h"
+#include "str_utils.h"
+#include <string.h>
 
 LOG_MODULE_DECLARE(Bt);
 
 #define LEN(NAME) (sizeof(NAME) - 1)
 
+// Legacy adv packet is 31 bytes: flags (3) + name header (2) + name
+#define ADV_NAME_MAX 26
+#define DEFAULT_ADV_NAME "UHK 80 BLE"
+#define AGENT_DEFAULT_DEVICE_NAME "My UHK"
+
 bool BtAdvertise_IsAdvertising = false;
+
+static char advName[ADV_NAME_MAX + 1] = DEFAULT_ADV_NAME;
 
 // Advertisement packets
 
-#define AD_NUS_DATA(NAME)                                                                                \
+#define AD_NUS_DATA(NAME, NAME_LEN)                                                                \
     BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),                          \
-        BT_DATA(BT_DATA_NAME_COMPLETE, NAME, LEN(NAME)),
+        BT_DATA(BT_DATA_NAME_COMPLETE, NAME, NAME_LEN),
 
 #define AD_HID_DATA                                                                                \
     BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE, (CONFIG_BT_DEVICE_APPEARANCE >> 0) & 0xff,               \
@@ -36,8 +46,8 @@ bool BtAdvertise_IsAdvertising = false;
         BT_DATA_BYTES(BT_DATA_UUID16_ALL, BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL),                     \
             BT_UUID_16_ENCODE(BT_UUID_BAS_VAL)),
 
-ATTR_UNUSED static const struct bt_data adNusLeft[] = {AD_NUS_DATA("UHK 80 Left BLE")};
-ATTR_UNUSED static const struct bt_data adNusRight[] = {AD_NUS_DATA("UHK 80 BLE")};
+ATTR_UNUSED static const struct bt_data adNusLeft[] = {AD_NUS_DATA("UHK 80 Left BLE", LEN("UHK 80 Left BLE"))};
+ATTR_UNUSED static struct bt_data adNusRight[] = {AD_NUS_DATA(advName, LEN(DEFAULT_ADV_NAME))};
 static const struct bt_data adHid[] = {AD_HID_DATA};
 
 // Helpers
@@ -49,10 +59,10 @@ static const struct bt_data adHid[] = {AD_HID_DATA};
 
 #define SD_NUS_DATA BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_UUID_NUS_VAL),
 
-#define SD_HID_DATA(NAME) BT_DATA(BT_DATA_NAME_COMPLETE, NAME, LEN(NAME)),
+#define SD_HID_DATA(NAME, NAME_LEN) BT_DATA(BT_DATA_NAME_COMPLETE, NAME, NAME_LEN),
 
 static const struct bt_data sdNus[] = {SD_NUS_DATA};
-static const struct bt_data sdHid[] = {SD_HID_DATA("UHK 80 BLE")};
+static struct bt_data sdHid[] = {SD_HID_DATA(advName, LEN(DEFAULT_ADV_NAME))};
 
 #if DEVICE_IS_UHK80_RIGHT
 #define BY_SIDE(LEFT, RIGHT) RIGHT
@@ -270,5 +280,45 @@ adv_config_t BtAdvertise_Config() {
         default:
             LOG_WRN("unknown device!");
             return ADVERTISEMENT( 0 );
+    }
+}
+
+static uint8_t utf8TruncatedLength(const char* str, uint8_t len, uint8_t maxLen) {
+    uint8_t cut = MIN(len, maxLen);
+    while (cut > 0 && cut < len && (str[cut] & 0xC0) == 0x80) {
+        cut--;
+    }
+    return cut;
+}
+
+void BtAdvertise_UpdateName(void) {
+    parser_context_t ctx = CreateStringRefContext(Cfg.DeviceName);
+    const char* defaultName = AGENT_DEFAULT_DEVICE_NAME;
+    bool isDefault = Cfg.DeviceName.len == 0
+        || StrEqual(ctx.begin, ctx.end, defaultName, defaultName + LEN(AGENT_DEFAULT_DEVICE_NAME));
+
+    char newName[ADV_NAME_MAX + 1];
+    if (isDefault) {
+        strcpy(newName, DEFAULT_ADV_NAME);
+    } else {
+        uint8_t len = utf8TruncatedLength(ctx.begin, Cfg.DeviceName.len, ADV_NAME_MAX);
+        memcpy(newName, ctx.begin, len);
+        newName[len] = '\0';
+    }
+
+    int err = bt_set_name(isDefault ? CONFIG_BT_DEVICE_NAME : newName);
+    if (err) {
+        LOG_WRN("Adv: failed to set GAP name (err %d)", err);
+    }
+
+    if (strcmp(newName, advName) != 0) {
+        strcpy(advName, newName);
+        uint8_t nameLen = strlen(advName);
+        adNusRight[1].data_len = nameLen;
+        sdHid[0].data_len = nameLen;
+        LOG_INF("Adv: name set to '%s'", advName);
+        if (BtAdvertise_IsAdvertising) {
+            BtManager_StartScanningAndAdvertisingAsync(false, "device name changed");
+        }
     }
 }

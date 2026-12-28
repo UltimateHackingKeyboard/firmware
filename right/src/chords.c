@@ -291,7 +291,7 @@ void Chords_ChamberChord(const chord_def_t *chordToChamber)
     chamberedChord = chordToChamber;
 }
 
-chord_chamber_type_t Chords_GetchamberedChordAction(const chord_def_t **out_chord, const key_state_t * keyState)
+chord_chamber_type_t Chords_GetChamberedChordAction(const chord_def_t **out_chord, const key_state_t * keyState)
 {
     if (chamberedChord == NULL) {
         return ChordChamberType_None;
