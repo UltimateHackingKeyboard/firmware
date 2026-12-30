@@ -517,7 +517,7 @@ static void switchOver(connection_id_t connectionId, bool explicitlySelected) {
     // The target may not be connected yet (explicit selection of an offline
     // host), in which case it has no peer to stamp.
     if (Connections[connectionId].peerId != PeerIdUnknown) {
-        Peers[Connections[connectionId].peerId].lastSwitchover = k_uptime_get_32();
+        Peers[Connections[connectionId].peerId].lastSwitchover = Timer_GetCurrentTime();
     }
 
     Hid_UpdateKeyboardProtocol();

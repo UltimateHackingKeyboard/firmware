@@ -618,8 +618,7 @@ void UhkModuleSlaveDriver_Disconnect(uint8_t uhkModuleDriverId)
 static void updateModuleConnectionStatus(uint8_t uhkModuleDriverId) {
     module_connection_state_t *moduleConnectionState = ModuleConnectionStates + uhkModuleDriverId;
     if (moduleConnectionState->moduleId) {
-        uint32_t timeoutAt = moduleConnectionState->lastTimeConnected + MODULE_CONNECTION_TIMEOUT;
-        if (timeoutAt <= Timer_GetCurrentTime()) {
+        if (Timer_GetCurrentTime() - moduleConnectionState->lastTimeConnected >= MODULE_CONNECTION_TIMEOUT) {
             moduleConnectionState->moduleId = 0;
 #ifdef __ZEPHYR__
             if (DEVICE_ID == DeviceId_Uhk80_Left) {

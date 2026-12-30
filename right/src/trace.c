@@ -11,6 +11,7 @@
 
 #ifdef __ZEPHYR__
 #include "shell/sinks.h"
+#include <zephyr/kernel.h>
 #else
 #define ShellConfig_IsInPanicMode false
 #endif
@@ -32,7 +33,6 @@ void Trace_Init(void) {
 void Trace_Print(log_target_t additionalLogTargets, const char* reason) {
     uint16_t iter;
     Trace_Enabled = false;
-    uint32_t currentTime = Timer_GetCurrentTime();
 
     device_id_t targetDeviceId = DEVICE_ID;
     log_target_t targetInterface = 0;
@@ -47,7 +47,11 @@ void Trace_Print(log_target_t additionalLogTargets, const char* reason) {
 
     LogTo(targetDeviceId, targetInterface, "Printing trace buffer because: %s\n", reason);
     LogTo(targetDeviceId, targetInterface, "ID: %d, EV: %d, Tag: %s\n", DEVICE_ID, StateWormhole.traceBuffer.eventVector, gitTag);
-    LogTo(targetDeviceId, targetInterface, "Uptime: %d ms, Last main: %d ms ago\n", currentTime, lastMain);
+#ifdef __ZEPHYR__
+    LogTo(targetDeviceId, targetInterface, "Uptime: %lld ms, Last main: %d ms ago\n", (long long)k_uptime_get(), lastMain);
+#else
+    LogTo(targetDeviceId, targetInterface, "Uptime: %d ms (%d.), Last main: %d ms ago\n", Timer_GetCurrentTime(), Timer_GetWrapCount(), lastMain);
+#endif
 
 #ifndef __ZEPHYR__
     // Trace_PrintUhk60ReasonRegisters(targetDeviceId, targetInterface);

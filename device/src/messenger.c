@@ -18,6 +18,7 @@
 #include "nus_client.h"
 #include "module.h"
 #include "key_states.h"
+#include "timer.h"
 #include "shared/attributes.h"
 #include "str_utils.h"
 #include "utils.h"
@@ -400,7 +401,7 @@ void logAllMessages(uint8_t srcConnectionId, uint8_t src, const uint8_t* data, u
     }
 
     static uint32_t lastTime = 0;
-    uint32_t currentTime = k_uptime_get_32();
+    uint32_t currentTime = Timer_GetCurrentTime();
     uint32_t diff = currentTime - lastTime;
     lastTime = currentTime;
     Trace_Printf("I%d,%d,%d,%d", MessengerQueue_GetOccupiedCount(), id1, id2, diff);

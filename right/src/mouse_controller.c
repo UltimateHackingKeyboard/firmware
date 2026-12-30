@@ -255,10 +255,10 @@ static bool feedTapHoldStateMachine(touchpad_events_t events)
     } else if (lastFinger != (events.noFingers == 1)) {
         event = lastFinger ? Event_FingerOut : Event_FingerIn ;
         lastFinger = !lastFinger;
-    } else if (lastSingleTapTimerActive && lastSingleTapTime + tapTimeout <= Timer_GetCurrentTime()) {
+    } else if (lastSingleTapTimerActive && Timer_GetCurrentTime() - lastSingleTapTime >= tapTimeout) {
         event = Event_Timeout;
         lastSingleTapTimerActive = false;
-    } else if (holdContinuationTimerActive && continuationDelayStart + Cfg.HoldContinuationTimeout <= Timer_GetCurrentTime()) {
+    } else if (holdContinuationTimerActive && Timer_GetCurrentTime() - continuationDelayStart >= Cfg.HoldContinuationTimeout) {
         event = Event_HoldContinuationTimeout;
         holdContinuationTimerActive = false;
     }

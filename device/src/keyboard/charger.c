@@ -103,8 +103,8 @@ static void updateMaxCharge() {
 
 static bool updateBatteryPresent() {
     uint32_t statPeriod = MIN((uint32_t)(lastStatZeroTime - lastStatOneTime), (uint32_t)(lastStatOneTime-lastStatZeroTime));
-    uint32_t lastStat = MAX(lastStatZeroTime, lastStatOneTime);
-    bool lastStatValue = lastStatOneTime > lastStatZeroTime;
+    uint32_t lastStat = Timer_Max(lastStatZeroTime, lastStatOneTime);
+    bool lastStatValue = Timer_IsBefore(lastStatZeroTime, lastStatOneTime);
     bool batteryOscilates = statPeriod < CHARGER_STAT_PERIOD;
     bool changedRecently = (Timer_GetCurrentTime() - lastStat) < CHARGER_STAT_PERIOD;
     bool batteryMissing = (changedRecently && batteryOscilates);
@@ -279,7 +279,7 @@ void Charger_UpdateBatteryState() {
 
     if (batteryState.batteryPresent) {
         if (stabilizationPause) {
-            if (Timer_GetCurrentTime() < stabilizationPauseStartTime + CHARGER_STABILIZATION_PERIOD) {
+            if (Timer_GetCurrentTime() - stabilizationPauseStartTime < CHARGER_STABILIZATION_PERIOD) {
                 // This is a spurious wakeup due to stat change, ignore
                 EventScheduler_Reschedule(Timer_GetCurrentTime() + CHARGER_STAT_PERIOD, EventSchedulerEvent_UpdateBattery, "spurious wakeup in stabilization pause");
                 return;

@@ -144,7 +144,7 @@ void BtManager_StartScanningAndAdvertisingAsync(bool wasAggresive, const char* e
             lastAggressiveTime = Timer_GetCurrentTime();
             aggressiveTries = MIN(aggressiveTries, 64);
             expDelay = MIN(maxDelay, minDelay << (aggressiveTries/2));
-        } else if (Timer_GetCurrentTime() < lastAggressiveTime + maxDelay + 100 ) {
+        } else if (Timer_GetCurrentTime() - lastAggressiveTime < maxDelay + 100) {
             aggressiveTries = aggressiveTries + 0;
             expDelay = minDelay;
         } else {
@@ -278,5 +278,5 @@ void BtManager_RestartBt() {
 
 void BtManager_RestartBtAsync() {
     BT_TRACE_AND_ASSERT("bm7");
-    EventScheduler_Schedule(k_uptime_get()+BT_SHORT_RETRY_DELAY, EventSchedulerEvent_RestartBt, "Restart bluetooth");
+    EventScheduler_Schedule(Timer_GetCurrentTime()+BT_SHORT_RETRY_DELAY, EventSchedulerEvent_RestartBt, "Restart bluetooth");
 }

@@ -212,11 +212,11 @@ void Macros_DumpDiagnostics(void)
 #if DEVICE_IS_KEYBOARD && defined(__ZEPHYR__)
     UartBridge_DumpStats();
 #endif
+    Trace_Print(LogTarget_Uart | LogTarget_ErrorBuffer, "Diagnostics dump.");
 }
 
-static void rebootPreservingStatusBuffer(const char* reason)
+static void rebootPreservingStatusBuffer(void)
 {
-    Trace_Print(LogTarget_Uart | LogTarget_ErrorBuffer, reason);
     StateWormhole.persistStatusBuffer = true;
     Reboot(false);
 }
@@ -225,7 +225,7 @@ void Macros_RecoverDiagnostics(void)
 {
     Macros_ProcessClearStatusCommand(true);
     Macros_DumpDiagnostics();
-    rebootPreservingStatusBuffer("UsbDiag reboot.");
+    rebootPreservingStatusBuffer();
 }
 
 macro_result_t Macros_ProcessDiagnoseCommand(parser_context_t* ctx)
@@ -254,7 +254,7 @@ macro_result_t Macros_ProcessDiagnoseCommand(parser_context_t* ctx)
         }
         PostponerExtended_ResetPostponer();
     } else if (ConsumeToken(ctx, "reboot")) {
-        rebootPreservingStatusBuffer("Recovery reboot.");
+        rebootPreservingStatusBuffer();
     }
 
     return MacroResult_Finished;

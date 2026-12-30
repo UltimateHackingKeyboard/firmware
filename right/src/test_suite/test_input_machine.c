@@ -134,6 +134,10 @@ void InputMachine_Start(const test_t *test) {
     currentTestTime = Timer_GetCurrentTime();
 }
 
+void InputMachine_ShiftSchedule(uint32_t shiftMs) {
+    currentTestTime += shiftMs;
+}
+
 // Only the half that runs the user logic consumes this event. Setting it on the left leaves it
 // permanently pending, which user_logic reports on every pass - enough to flood the left's log
 // buffer and make its diagnostics unreadable.
