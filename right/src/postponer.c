@@ -14,6 +14,7 @@
 #include "event_scheduler.h"
 #include "macros/keyid_parser.h"
 #include "oneshot.h"
+#include "chords.h"
 
 #ifdef __ZEPHYR__
 #include <zephyr/sys/printk.h>
@@ -42,6 +43,7 @@ bool Postponer_MouseBlocked = false;
 static void autoShift();
 static void chording();
 static void oneshot(bool someonePostponing);
+static void keyChords();
 
 struct postponer_run_state_t {
     bool runEventsThisCycle;
@@ -307,7 +309,7 @@ void PostponerCore_RunPostponedEvents(void)
 
     bool someoneIsPostponing = EventVector_IsSet(EventVector_SomeonePostponing);
 
-    runState.eventsShouldBeQueued = bufferSize > 0 || Cfg.ChordingDelay || Cfg.AutoShiftDelay || someoneIsPostponing;
+    runState.eventsShouldBeQueued = bufferSize > 0 || Cfg.ChordingDelay || Cfg.AutoShiftDelay || someoneIsPostponing || Chords_Count > 0;
     runState.runEventsThisCycle = !someoneIsPostponing && bufferSize > 0;
 
     if (Cfg.ChordingDelay) {
@@ -318,6 +320,9 @@ void PostponerCore_RunPostponedEvents(void)
     }
     if (OneShot_State != OneShotState_Idle) {
         oneshot(someoneIsPostponing);
+    }
+    if (Chords_Count > 0) {
+        keyChords();
     }
 
     // Process one event every two cycles. (Unless someone keeps Postponer active by touching cycles_until_activation.)
@@ -361,7 +366,7 @@ uint8_t PostponerQuery_PendingKeypressCount()
 }
 
 
-bool PostponerQuery_IsKeyReleased(key_state_t* key)
+bool PostponerQuery_IsKeyReleased(const key_state_t* key)
 {
     if (key == NULL) {
         return false;
@@ -442,6 +447,24 @@ void PostponerQuery_FindFirstReleased(const postponer_buffer_record_type_t** rel
     return;
 }
 
+uint8_t PostponerQuery_GetLeadingContiguousPresses(uint8_t keyIds[], uint8_t maxCount, uint32_t maxInterval) {
+    if (bufferSize == 0){
+        return 0;
+    }
+
+    uint8_t pos = 0;
+    uint8_t i = 0;
+    uint32_t cutoffTime = buffer[bufferPosition].time + maxInterval;
+    while (pos < maxCount
+        && i < bufferSize
+        && buffer[POS(i)].event.type == PostponerEventType_PressKey
+        && buffer[POS(i)].time < cutoffTime
+    ) {
+        keyIds[pos++] = Utils_KeyStateToKeyId(buffer[POS(i++)].event.key.keyState);
+    }
+    return pos;
+}
+
 //##########################
 //### Extended Functions ###
 //##########################
@@ -483,10 +506,10 @@ uint32_t PostponerExtended_LastPressTime()
     return lastPressTime;
 }
 
-void PostponerExtended_ConsumePendingKeypresses(int count, bool suppress)
+void PostponerExtended_ConsumePendingKeypresses(int count)
 {
     for (int i = 0; i < count; i++) {
-        consumeOneKeypress(suppress);
+        consumeOneKeypress();
     }
 }
 
@@ -707,4 +730,74 @@ static void autoShift()
             buffer[bufferPosition].event.key.modifiers = HID_KEYBOARD_MODIFIER_LEFTSHIFT;
         }
     }
+}
+
+//##########################
+//### Key Chords ###
+//##########################
+
+static inline bool bufferStartsWithChordKey(layer_id_t *out_layer) {
+    if (bufferSize == 0) {
+        return false;
+    }
+
+    // See if the first key on the queue is in a chord.
+    const postponer_event_t *event = &buffer[bufferPosition].event;
+    
+    if (event->type != PostponerEventType_PressKey) {
+        return false;
+    }
+
+    uint8_t keyId = Utils_KeyStateToKeyId(event->key.keyState);
+    key_coordinates_t keyCoords = Utils_KeyIdToKeyCoordinates(keyId);
+    *out_layer = event->key.layer == 255 ? ActiveLayer : event->key.layer;
+    if(!CurrentKeymap[*out_layer][keyCoords.slotId][keyCoords.inSlotId].isPartOfChord) {
+        return false;
+    }
+
+    return true;
+}
+
+static inline void rearrangeKeyChordPresses(const chord_def_t *chord) {
+    postponer_buffer_record_type_t * const lastKey = &buffer[POS(chord->keyCount - 1)];
+    if (Utils_KeyStateToKeyId(lastKey->event.key.keyState) == chord->carrierKey) {
+        return;
+    }
+
+    for (uint8_t i = 0; i < chord->keyCount - 1; ++i) {
+        const uint8_t keyId = Utils_KeyStateToKeyId(buffer[POS(i)].event.key.keyState);
+        if(keyId == chord->carrierKey) {
+            postponer_buffer_record_type_t * const thisKey = &buffer[POS(i)];
+            const postponer_buffer_record_type_t tmp = *thisKey;
+            *thisKey = *lastKey;
+            *lastKey = tmp;
+        }
+    }
+}
+
+static void keyChords()
+{
+    layer_id_t layer;
+    if (!bufferStartsWithChordKey(&layer)) {
+        return;
+    }
+
+    const bool isOverdue = buffer[bufferPosition].time + Cfg.Chords_Timeout <= Timer_GetCurrentTime();
+    
+    const chord_def_t *detectedResolution;
+    const chord_resolution_t resolution = Chords_DetectChord(&detectedResolution, layer, isOverdue);
+
+    if (resolution == ChordResolution_Failed) {
+        return;
+    }
+    if (resolution == ChordResolution_Wait) {
+        runState.runEventsThisCycle = false;
+        EventScheduler_Schedule(buffer[bufferPosition].time + Cfg.Chords_Timeout, EventSchedulerEvent_Postponer, "Postponer - key chords");
+        return;
+    }
+    
+    Chords_ChamberChord(detectedResolution);
+
+    rearrangeKeyChordPresses(detectedResolution);
+    return;
 }

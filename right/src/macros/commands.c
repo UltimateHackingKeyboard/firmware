@@ -163,7 +163,7 @@ static macro_result_t writeNum(uint32_t a)
 
     macro_result_t res = Macros_DispatchText(&num[10-len], len, NULL);
     if (res == MacroResult_Finished) {
-        PostponerExtended_ConsumePendingKeypresses(1, true);
+        PostponerExtended_ConsumePendingKeypresses(1);
         return MacroResult_Finished;
     }
     return res;
@@ -403,7 +403,8 @@ static macro_result_t processUnToggleLayerCommand()
     return MacroResult_Finished;
 }
 
-static macro_result_t processHoldLayer(uint8_t layer, uint8_t keymap, uint16_t timeout)
+// Negative timeout produces infinite waits
+static macro_result_t processHoldLayer(uint8_t layer, uint8_t keymap, int32_t timeout)
 {
     if (!S->as.actionActive) {
         S->as.actionActive = true;
@@ -412,8 +413,9 @@ static macro_result_t processHoldLayer(uint8_t layer, uint8_t keymap, uint16_t t
         return MacroResult_Waiting;
     }
     else {
-        if (Macros_CurrentMacroKeyIsActive() && (Timer_GetElapsedTime(&S->ms.currentMacroStartTime) < timeout || S->ms.macroInterrupted)) {
-            if (!S->ms.macroInterrupted) {
+        if (Macros_CurrentMacroKeyIsActive() 
+            && (timeout < 0 || (int32_t)Timer_GetElapsedTime(&S->ms.currentMacroStartTime) < timeout || S->ms.macroInterrupted)) {
+            if (!S->ms.macroInterrupted && timeout >= 0) {
                 Macros_SleepTillTime(S->ms.currentMacroStartTime + timeout, "Macros - holdLayer timeout");
             }
             Macros_SleepTillKeystateChange();
@@ -440,7 +442,7 @@ static macro_result_t processHoldLayerCommand(parser_context_t* ctx)
         return MacroResult_Finished;
     }
 
-    return processHoldLayer(layer, keymap, 0xFFFF);
+    return processHoldLayer(layer, keymap, -1);
 }
 
 static macro_result_t processHoldLayerMaxCommand(parser_context_t* ctx)
@@ -471,7 +473,7 @@ static macro_result_t processHoldKeymapLayerCommand(parser_context_t* ctx)
         return MacroResult_Finished;
     }
 
-    return processHoldLayer(layer, keymap, 0xFFFF);
+    return processHoldLayer(layer, keymap, -1);
 }
 
 static macro_result_t processHoldKeymapLayerMaxCommand(parser_context_t* ctx)
@@ -1064,7 +1066,7 @@ static macro_result_t processResolveNextKeyIdCommand()
     }
     macro_result_t res = writeNum(PostponerExtended_PendingId(0));
     if (res == MacroResult_Finished) {
-        PostponerExtended_ConsumePendingKeypresses(1, true);
+        PostponerExtended_ConsumePendingKeypresses(1);
         return MacroResult_Finished;
     }
     return res;
@@ -1203,7 +1205,7 @@ static macro_result_t processIfShortcutCommand(parser_context_t* ctx, bool negat
                 return MacroResult_Sleeping;
             }
             else if (cancelInTimedOut) {
-                PostponerExtended_ConsumePendingKeypresses(numArgs, true);
+                PostponerExtended_ConsumePendingKeypresses(numArgs);
                 S->ms.macroBroken = true;
                 goto conditionFailed;
             }
@@ -1238,7 +1240,7 @@ static macro_result_t processIfShortcutCommand(parser_context_t* ctx, bool negat
 matched:
     //all keys match
     if (consume) {
-        PostponerExtended_ConsumePendingKeypresses(numArgs, true);
+        PostponerExtended_ConsumePendingKeypresses(numArgs);
     }
     if (negate) {
         goto conditionFailed;
@@ -1267,8 +1269,12 @@ uint8_t Macros_TryConsumeKeyId(parser_context_t* ctx)
     uint8_t keyId = MacroKeyIdParser_TryConsumeKeyId(ctx);
 
     if (keyId == 255 && isNUM(ctx)) {
+        bool ErrorBefore = Macros_ParserError;
+        Macros_ParserError = false;
         uint8_t num = Macros_ConsumeInt(ctx);
-        if (Macros_ParserError) {
+        bool ErrorAfter = Macros_ParserError;
+        Macros_ParserError |= ErrorBefore;
+        if (ErrorAfter) {
             return 255;
         } else {
             return num;
@@ -1617,7 +1623,7 @@ static macro_result_t processConsumePendingCommand(parser_context_t* ctx)
     if (Macros_DryRun) {
         return MacroResult_Finished;
     }
-    PostponerExtended_ConsumePendingKeypresses(cnt, true);
+    PostponerExtended_ConsumePendingKeypresses(cnt);
     return MacroResult_Finished;
 }
 
