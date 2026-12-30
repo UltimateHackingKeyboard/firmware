@@ -14,7 +14,7 @@
     #define USB_GIVEUP_RESEND_DELAY_MS 1024 // ms; don't spam logs or host
 
     // A link that doesn't confirm a report within this time is considered stalled and gets torn down.
-    #define USB_SEMAPHORE_STALL_TIMEOUT 1000 // ms
+    #define USB_SEMAPHORE_STALL_TIMEOUT 3000 // ms
 
 // Typedefs:
 

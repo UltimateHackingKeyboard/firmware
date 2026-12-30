@@ -18,7 +18,7 @@ LOG_MODULE_REGISTER(NusServer, LOG_LEVEL_INF);
 
 #define NUS_SLOTS 2
 // A link that doesn't free a slot within this time is considered stalled and gets torn down.
-#define NUS_SLOT_TIMEOUT_MS 1000
+#define NUS_SLOT_TIMEOUT_MS 3000
 
 static K_SEM_DEFINE(nusBusy, NUS_SLOTS, NUS_SLOTS);
 

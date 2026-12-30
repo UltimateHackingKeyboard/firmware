@@ -340,13 +340,18 @@ static void setLatency(struct bt_conn* conn, const struct bt_le_conn_param* para
     }
 }
 
+// A link without a valid packet for this long is dropped. Long enough to outlast brief radio outages, short
+// enough to release keys held on a lost left half soon. Keep it below NUS_SLOT_TIMEOUT_MS and
+// USB_SEMAPHORE_STALL_TIMEOUT, so that those tear down only links that are alive but stuck.
+#define SUPERVISION_TIMEOUT 200 // *10ms
+
 static void configureLatency(struct bt_conn *conn, latency_mode_t latencyMode) {
     switch (latencyMode) {
         case LatencyMode_NUS: {
                 const struct bt_le_conn_param conn_params = BT_LE_CONN_PARAM_INIT(
                     6, 6,
                     4,
-                    100
+                    SUPERVISION_TIMEOUT
                 );
                 setLatency(conn, &conn_params);
              }
@@ -361,17 +366,17 @@ static void configureLatency(struct bt_conn *conn, latency_mode_t latencyMode) {
                        // - with low values (0-ish), schedules of multiple connections will clash, meaning high jitter and latency for mouse
                        // - too high values (10) will make the central-to-peripheral throughput low, to the point of tripping the 128ms semaphores,
                        //   probably because a message is sent only once per 4*6 intervals, and one packet split across multiple events...
-                    100 // connection timeout (*10ms)
+                    SUPERVISION_TIMEOUT
                 );
                 setLatency(conn, &conn_params);
              }
             break;
         case LatencyMode_Idle: {
-                // i.e., at most 240ms windows
+                // i.e., at most 135ms windows
                 const struct bt_le_conn_param conn_params = BT_LE_CONN_PARAM_INIT(
                     6, 12,
-                    16,
-                    100
+                    8,
+                    SUPERVISION_TIMEOUT
                 );
                 setLatency(conn, &conn_params);
              }
@@ -395,6 +400,12 @@ static latency_mode_t desiredLatencyMode(connection_id_t connectionId) {
 // Last mode actually applied per peer, so that the recompute is idempotent - every
 // configureLatency triggers an on-air renegotiation. -1 = none yet.
 static int8_t appliedLatencyMode[PeerCount];
+
+static void applyDesiredLatency(struct bt_conn* conn, uint8_t peerId) {
+    latency_mode_t mode = desiredLatencyMode(Peers[peerId].connectionId);
+    appliedLatencyMode[peerId] = (int8_t)mode;
+    configureLatency(conn, mode);
+}
 
 void BtConn_UpdateConnectionLatencies(void) {
     // Host switchover and power modes are a right-half concept.
@@ -566,7 +577,7 @@ static void connectNus(struct bt_conn *conn, connection_id_t connectionId, conne
 
     LOG_DBG("connected to %s", GetPeerStringByConn(conn));
 
-    configureLatency(conn, LatencyMode_NUS);
+    applyDesiredLatency(conn, peerId);
     enableDataLengthExtension(conn);
 
     bool isRightClient = DEVICE_IS_UHK80_RIGHT && peerId == PeerIdLeft;
@@ -578,9 +589,9 @@ static void connectNus(struct bt_conn *conn, connection_id_t connectionId, conne
 }
 
 static void connectHid(struct bt_conn *conn, connection_id_t connectionId, connection_type_t connectionType) {
-    assignPeer(conn, connectionId, connectionType);
+    uint8_t peerId = assignPeer(conn, connectionId, connectionType);
 
-    configureLatency(conn, LatencyMode_BleHid);
+    applyDesiredLatency(conn, peerId);
 
     // Assume that HOGP is ready
     LOG_INF("Established HID connection with %s", GetPeerStringByConn(conn));
