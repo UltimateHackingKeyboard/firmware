@@ -17,6 +17,7 @@
 #define KEYID_TO_INDEX(keyId) ((keyId) % 64)
 
 static uint8_t savedKeymapIndex = 0;
+static bool pairingKeymapActive = false;
 
 static void setPairingKey(const char* keyIdStr, uint16_t scancode)
 {
@@ -36,10 +37,11 @@ static void setPairingKey(const char* keyIdStr, uint16_t scancode)
 
 void Keymap_ActivatePairingKeymap(void)
 {
-    if (CurrentKeymapIndex == PAIRING_KEYMAP_INDEX) {
+    if (pairingKeymapActive) {
         return;
     }
 
+    pairingKeymapActive = true;
     savedKeymapIndex = CurrentKeymapIndex;
     CurrentKeymapIndex = PAIRING_KEYMAP_INDEX;
 
@@ -70,9 +72,10 @@ void Keymap_ActivatePairingKeymap(void)
 
 void Keymap_DeactivatePairingKeymap(void)
 {
-    if (CurrentKeymapIndex != PAIRING_KEYMAP_INDEX) {
+    if (!pairingKeymapActive) {
         return;
     }
 
+    pairingKeymapActive = false;
     SwitchKeymapById(savedKeymapIndex, true);
 }

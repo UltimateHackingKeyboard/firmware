@@ -55,6 +55,7 @@
         EventSchedulerEvent_CheckConnectionSecurity,
         EventSchedulerEvent_LockHintsLeftHalf,
         EventSchedulerEvent_NotificationForceAwakeEnd,
+        EventSchedulerEvent_UpdatePairingKeymap,
         EventSchedulerEvent_Count
     } event_scheduler_event_t;
 

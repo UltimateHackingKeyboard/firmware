@@ -51,6 +51,7 @@
     extern void Oled_RequestRedraw();
     extern void RoundTripTest_Run();
     extern void PairingScreen_Feedback(const char* message);
+    extern void PairingScreen_UpdateKeymap(void);
     extern void StateSync_CheckFirmwareVersions();
     extern void StateSync_CheckDongleProtocolVersion();
     extern void PowerMode_PutBackToSleepMaybe(void);

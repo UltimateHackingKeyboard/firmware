@@ -252,6 +252,9 @@ static void processEvt(event_scheduler_event_t evt)
         case EventSchedulerEvent_NotificationForceAwakeEnd:
             NotificationScreen_EndForceAwake();
             break;
+        case EventSchedulerEvent_UpdatePairingKeymap:
+            PairingScreen_UpdateKeymap();
+            break;
         case EventSchedulerEvent_OneShotTimeout:
             OneShot_OnTimeout();
             break;
