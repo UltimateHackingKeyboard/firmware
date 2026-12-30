@@ -340,13 +340,18 @@ static void setLatency(struct bt_conn* conn, const struct bt_le_conn_param* para
     }
 }
 
+// A link without a valid packet for this long is dropped. Long enough to outlast brief radio outages, short
+// enough to release keys held on a lost left half soon. Keep it below NUS_SLOT_TIMEOUT_MS and
+// USB_SEMAPHORE_STALL_TIMEOUT, so that those tear down only links that are alive but stuck.
+#define SUPERVISION_TIMEOUT 200 // *10ms
+
 static void configureLatency(struct bt_conn *conn, latency_mode_t latencyMode) {
     switch (latencyMode) {
         case LatencyMode_NUS: {
                 const struct bt_le_conn_param conn_params = BT_LE_CONN_PARAM_INIT(
                     6, 6,
                     4,
-                    100
+                    SUPERVISION_TIMEOUT
                 );
                 setLatency(conn, &conn_params);
              }
@@ -361,7 +366,7 @@ static void configureLatency(struct bt_conn *conn, latency_mode_t latencyMode) {
                        // - with low values (0-ish), schedules of multiple connections will clash, meaning high jitter and latency for mouse
                        // - too high values (10) will make the central-to-peripheral throughput low, to the point of tripping the 128ms semaphores,
                        //   probably because a message is sent only once per 4*6 intervals, and one packet split across multiple events...
-                    100 // connection timeout (*10ms)
+                    SUPERVISION_TIMEOUT
                 );
                 setLatency(conn, &conn_params);
              }
@@ -371,7 +376,7 @@ static void configureLatency(struct bt_conn *conn, latency_mode_t latencyMode) {
                 const struct bt_le_conn_param conn_params = BT_LE_CONN_PARAM_INIT(
                     6, 12,
                     16,
-                    100
+                    SUPERVISION_TIMEOUT
                 );
                 setLatency(conn, &conn_params);
              }

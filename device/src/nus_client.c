@@ -29,7 +29,7 @@ static struct bt_nus_client nus_client;
 
 #define NUS_SLOTS 1
 // A link that doesn't free a slot within this time is considered stalled and gets torn down.
-#define NUS_SLOT_TIMEOUT_MS 1000
+#define NUS_SLOT_TIMEOUT_MS 3000
 static K_SEM_DEFINE(nusBusy, NUS_SLOTS, NUS_SLOTS);
 
 static connection_id_t serverConnectionId(void) {

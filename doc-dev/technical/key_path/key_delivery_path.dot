@@ -46,7 +46,7 @@ b_kres [ fillcolor="#ccaf76"; color="#19150e"; fontsize="12.0"; label="key state
 b_nus [ fillcolor="#ccaf76"; color="#19150e"; fontsize="12.0"; label="NUS\n(wireless)"; pos="330.0,-820.0!"; "link-c"="../../../device/src/nus_server.c:/^static bool takeSlot/,/^}/" ];
 b_slot [ fillcolor="#a3cc8e"; color="#141911"; fontsize="12.0"; label="send slot taken"; pos="200.0,-740.0!" ];
 b_radio [ fillcolor="#a3cc8e"; color="#141911"; fontsize="12.0"; label="[radio] ack + retransmit"; pos="200.0,-660.0!" ];
-b_noslot [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="no slot in 1 s"; pos="460.0,-740.0!" ];
+b_noslot [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="no slot in 3 s"; pos="460.0,-740.0!" ];
 b_cut [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="disconnect that link"; pos="460.0,-660.0!" ];
 b_gap [ fontsize="12.0"; label="GAP: slots are shared by all\ndongle links: the wrong one\nmay be cut"; pos="720.0,-740.0!"; "link-c"="../../../device/src/nus_server.c:/^static bool takeSlot/,/^}/" ];
 b_wm [ fillcolor="#ccaf76"; color="#19150e"; fontsize="12.0"; label="receiver watermark\ndrops resent duplicates"; pos="0.0,-570.0!" ];
@@ -118,7 +118,7 @@ h4 [ fillcolor="#a7adcc"; color="#141519"; fontsize="12.0"; label="never resent"
 h_inv [ fontsize="12.0"; label="INVARIANT:\nHOGP reports are never resent:\nin order, or the link goes down"; pos="-290.0,655.0!" ];
 h5 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="pool full: -ENOMEM"; pos="280.0,490.0!" ];
 h6 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="retry with backoff"; pos="280.0,570.0!" ];
-h7 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="unconfirmed 1 s"; pos="280.0,650.0!" ];
+h7 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="unconfirmed 3 s"; pos="280.0,650.0!" ];
 h8 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="disconnect\nthat connection"; pos="280.0,730.0!"; "link-c"="../../../right/src/usb_report_sender.c:/^void UsbReportSender_TearDownStalledLink/,/^}/" ];
 h9 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="[c2usb] session ends"; pos="280.0,810.0!" ];
 h10 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="ReleaseConnection:\nnothing in flight"; pos="280.0,890.0!"; "link-c"="../../../device/src/connections.c:/UsbSemaphore_ReleaseConnection/,+0" ];
@@ -142,8 +142,8 @@ d_gap2 [ fontsize="12.0"; label="GAP: the dongle has no state\nof its own to res
 // ---------- stalled link ----------
 s0 [ fontsize="15.6"; label="Stalled link"; pos="1200.0,-700.0!" ];
 s1 [ fillcolor="#a7adcc"; color="#141519"; fontsize="12.0"; label="peer radio up,\nits stack takes no data"; pos="1200.0,-620.0!" ];
-s2 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="HOGP report\nunconfirmed 1 s"; pos="1070.0,-540.0!" ];
-s3 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="no NUS send slot\nin 1 s"; pos="1330.0,-540.0!" ];
+s2 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="HOGP report\nunconfirmed 3 s"; pos="1070.0,-540.0!" ];
+s3 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="no NUS send slot\nin 3 s"; pos="1330.0,-540.0!" ];
 s4 [ fillcolor="#cc9b9b"; color="#191313"; fontsize="12.0"; label="disconnect only\nthat connection"; pos="1200.0,-460.0!" ];
 s_inv [ fontsize="12.0"; label="INVARIANT:\na link that stops taking data\nis torn down, and only that link"; pos="920.0,-450.0!" ];
 s5 [ fillcolor="#a3cc8e"; color="#141911"; fontsize="12.0"; label="link down frees\nits buffers"; pos="1200.0,-380.0!" ];
@@ -362,7 +362,7 @@ n44 [ fillcolor="#cc9b9b"; color="#191313"; label="Host gone error"; pos="-2395.
 n45 [ fillcolor="#a7adcc"; color="#141519"; label="Interface down\n(mouse, controls):\nnot sent"; pos="-2960.0,250.0!" ];
 n46 [ fillcolor="#ccaf76"; color="#19150e"; label="State resend\nbaselines := unknown\nretries := 0"; pos="-3250.0,330.0!" ];
 n47 [ fillcolor="#cc9b9b"; color="#191313"; label="Unconfirmed 32 ms\n(USB, dongle):\nFail(-ETIMEDOUT)"; pos="-2829.3,-975.1!" ];
-n48 [ fillcolor="#cc9b9b"; color="#191313"; label="BLE unconfirmed 1 s:\ntear the link down"; pos="-2829.3,-890.1!" ];
+n48 [ fillcolor="#cc9b9b"; color="#191313"; label="BLE unconfirmed 3 s:\ntear the link down"; pos="-2829.3,-890.1!" ];
 n1 -> n2;
 n1 -> n3;
 n3 -> n4;
