@@ -372,10 +372,10 @@ static void configureLatency(struct bt_conn *conn, latency_mode_t latencyMode) {
              }
             break;
         case LatencyMode_Idle: {
-                // i.e., at most 240ms windows
+                // i.e., at most 135ms windows
                 const struct bt_le_conn_param conn_params = BT_LE_CONN_PARAM_INIT(
                     6, 12,
-                    16,
+                    8,
                     SUPERVISION_TIMEOUT
                 );
                 setLatency(conn, &conn_params);
@@ -400,6 +400,12 @@ static latency_mode_t desiredLatencyMode(connection_id_t connectionId) {
 // Last mode actually applied per peer, so that the recompute is idempotent - every
 // configureLatency triggers an on-air renegotiation. -1 = none yet.
 static int8_t appliedLatencyMode[PeerCount];
+
+static void applyDesiredLatency(struct bt_conn* conn, uint8_t peerId) {
+    latency_mode_t mode = desiredLatencyMode(Peers[peerId].connectionId);
+    appliedLatencyMode[peerId] = (int8_t)mode;
+    configureLatency(conn, mode);
+}
 
 void BtConn_UpdateConnectionLatencies(void) {
     // Host switchover and power modes are a right-half concept.
@@ -571,7 +577,7 @@ static void connectNus(struct bt_conn *conn, connection_id_t connectionId, conne
 
     LOG_DBG("connected to %s", GetPeerStringByConn(conn));
 
-    configureLatency(conn, LatencyMode_NUS);
+    applyDesiredLatency(conn, peerId);
     enableDataLengthExtension(conn);
 
     bool isRightClient = DEVICE_IS_UHK80_RIGHT && peerId == PeerIdLeft;
@@ -583,9 +589,9 @@ static void connectNus(struct bt_conn *conn, connection_id_t connectionId, conne
 }
 
 static void connectHid(struct bt_conn *conn, connection_id_t connectionId, connection_type_t connectionType) {
-    assignPeer(conn, connectionId, connectionType);
+    uint8_t peerId = assignPeer(conn, connectionId, connectionType);
 
-    configureLatency(conn, LatencyMode_BleHid);
+    applyDesiredLatency(conn, peerId);
 
     // Assume that HOGP is ready
     LOG_INF("Established HID connection with %s", GetPeerStringByConn(conn));
