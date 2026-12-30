@@ -56,7 +56,7 @@ Terms:
 
 | # | We guarantee | Needed because of | Evidence |
 |---|---|---|---|
-| I1 | Sending never blocks longer than 1 s on a stuck host or interface. USB: about 290 ms per give-up. BLE: 1000 ms. | R2, R5, R6 | measured (USB), read (BLE) |
+| I1 | Sending never blocks longer than 3 s on a stuck host or interface. USB: about 290 ms per give-up. BLE: 3000 ms. | R2, R5, R6 | measured (USB), read (BLE) |
 | I2 | A given-up kind pays the 290 ms once. After that each of its reports fails in one attempt, until a state resend (W4). | R2, R7, S3 | measured |
 | I3 | Silence when idle: after a give-up nothing is sent until the state changes. | R2, S12 | tested, measured |
 | I4 | Mouse and controls are not sent to a USB interface the host didn't start. The keyboard still is (R10). | R1, S10 | tested, measured |
@@ -75,7 +75,7 @@ Who puts the host right after each failure:
 |---|---|
 | Send rejected, temporary error | retry with backoff, up to 12 times |
 | Accepted, not confirmed in 32 ms (USB, dongle) | retry, as above |
-| Accepted, not confirmed (BLE HID) | wait; after 1000 ms disconnect, and one more pass 1024 ms later (this path only) |
+| Accepted, not confirmed (BLE HID) | wait; after 3000 ms disconnect, and one more pass 1024 ms later (this path only) |
 | Accepted, taken late, after the give-up | state resend on the late confirmation (I6) |
 | Host gone | state resend when it is up (I8) |
 | Bus suspended | report dropped at once; state resend at "usb awake" (I8) |
