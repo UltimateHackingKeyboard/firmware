@@ -68,8 +68,5 @@
     static inline bool KeyState_IsRightSide(const key_state_t* s) { return KeyState_IsRightHalf(s) || KeyState_IsMouseModule(s); };
     static inline bool KeyState_IsLeftSide(const key_state_t* s) { return s >= &KeyStates[1][0] && s < &KeyStates[3][0]; };
 
-// Functions:
-
-    uint8_t KeyState_GetPressedKeyCount(void);
 
 #endif

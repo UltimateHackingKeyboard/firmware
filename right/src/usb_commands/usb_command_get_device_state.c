@@ -4,7 +4,6 @@
 #endif
 
 #include "keymap.h"
-#include "key_states.h"
 #include "macros/core.h"
 #include "macros/status_buffer.h"
 #include "segment_display.h"
@@ -95,16 +94,6 @@ void UsbCommand_GetKeyboardState(const uint8_t *GenericHidOutBuffer, uint8_t *Ge
     SetUsbTxBufferUint8(6, ActiveLayer | (ActiveLayer != LayerId_Base && !ActiveLayerHeld ? (1 << 7) : 0) ); // Active layer + most significant bit if layer is toggled
     SetUsbTxBufferUint8(7, Macros_ConsumeStatusCharDirtyFlag);
     SetUsbTxBufferUint8(8, CurrentKeymapIndex);
-
-    // Number of physically pressed keys, so the host can tell whether only the layer/modifier key is held.
-    SetUsbTxBufferUint8(9, KeyState_GetPressedKeyCount());
-    // Input modifiers used by the layer switcher, matching the active modifier layer.
-    SetUsbTxBufferUint8(10, InputModifiersPrevious);
-    // Latched when another key is pressed or mouse activity happens during a layer/modifier hold.
-    SetUsbTxBufferUint8(11, UsbReportUpdater_IsOtherInputDuringHold() ? 1 : 0);
-    // Pending secondary-role layer of a held dual-role key, or 0 if none.
-    layer_id_t pendingLayer = UsbReportUpdater_GetPendingSecondaryLayer();
-    SetUsbTxBufferUint8(12, pendingLayer == LayerId_None ? 0 : pendingLayer);
 
     LastUsbGetKeyboardStateRequestTimestamp = Timer_GetCurrentTime();
 }

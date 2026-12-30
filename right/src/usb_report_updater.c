@@ -102,9 +102,6 @@ uint8_t OutputModifiers;
 bool SuppressMods = false;
 bool SuppressKeys = false;
 
-static bool holdOtherInputDetected = false;
-static bool hasActiveLayerOsdHoldTrigger(void);
-
 usb_keyboard_reports_t NativeKeyboardReports = {
     .recomputeStateVectorMask = EventVector_NativeActions,
     .reportsUsedVectorMask = EventVector_NativeActionReportsUsed,
@@ -603,15 +600,6 @@ void UsbReportUpdater_MergeReports(void)
         MouseReport_MergeReports(&MouseControllerMouseReport, ActiveMouseReport);
     }
 
-    bool hasMouseActivity = ActiveMouseReport->x
-        || ActiveMouseReport->y
-        || ActiveMouseReport->wheelX
-        || ActiveMouseReport->wheelY
-        || ActiveMouseReport->buttons;
-    if (hasMouseActivity && hasActiveLayerOsdHoldTrigger()) {
-        holdOtherInputDetected = true;
-    }
-
     if (EventVector_IsSet(EventVector_MouseControllerKeyboardReportsUsed)) {
         KeyboardReport_MergeReports(&MouseControllerKeyboardReports.basic, ActiveKeyboardReport);
         ControlsReport_MergeReports(&MouseControllerKeyboardReports.controls, ActiveControlsReport);
@@ -735,79 +723,6 @@ static void handleLayerChanges() {
         StickyModifiersNegative = 0;
         EventVector_Set(EventVector_SendUsbReports);
     }
-}
-
-static bool hasActiveLayerOsdHoldTrigger(void)
-{
-    if (ActiveLayerHeld) {
-        return true;
-    }
-
-    for (uint8_t slotId = 0; slotId < SLOT_COUNT; slotId++) {
-        for (uint8_t keyId = 0; keyId < MAX_KEY_COUNT_PER_MODULE; keyId++) {
-            key_state_t *keyState = &KeyStates[slotId][keyId];
-            if (!KeyState_Active(keyState)) {
-                continue;
-            }
-
-            key_action_t *action = &actionCache[slotId][keyId].action;
-            if (action->type == KeyActionType_SwitchLayer) {
-                if (action->switchLayer.mode == SwitchLayerMode_Hold
-                    || action->switchLayer.mode == SwitchLayerMode_HoldAndDoubleTapToggle) {
-                    return true;
-                }
-            } else if (action->type == KeyActionType_Keystroke) {
-                if (action->keystroke.secondaryRole
-                    && (keyState->secondaryState == SecondaryRoleState_DontKnowYet
-                        || keyState->secondaryState == SecondaryRoleState_Secondary)) {
-                    return true;
-                }
-                if (action->keystroke.scancode == 0 && action->keystroke.modifiers != 0) {
-                    return true;
-                }
-            }
-        }
-    }
-
-    return false;
-}
-
-static void updateHoldOtherInputState(void)
-{
-    if (!hasActiveLayerOsdHoldTrigger()) {
-        holdOtherInputDetected = false;
-        return;
-    }
-
-    if (KeyState_GetPressedKeyCount() > 1) {
-        holdOtherInputDetected = true;
-    }
-}
-
-layer_id_t UsbReportUpdater_GetPendingSecondaryLayer(void)
-{
-    for (uint8_t slotId = 0; slotId < SLOT_COUNT; slotId++) {
-        for (uint8_t keyId = 0; keyId < MAX_KEY_COUNT_PER_MODULE; keyId++) {
-            key_state_t *keyState = &KeyStates[slotId][keyId];
-            if (!KeyState_Active(keyState)
-                || keyState->secondaryState != SecondaryRoleState_DontKnowYet) {
-                continue;
-            }
-
-            key_action_t *action = &actionCache[slotId][keyId].action;
-            if (action->type == KeyActionType_Keystroke
-                && IS_SECONDARY_ROLE_LAYER_SWITCHER(action->keystroke.secondaryRole)) {
-                return SECONDARY_ROLE_LAYER_TO_LAYER_ID(action->keystroke.secondaryRole);
-            }
-        }
-    }
-
-    return LayerId_None;
-}
-
-bool UsbReportUpdater_IsOtherInputDuringHold(void)
-{
-    return holdOtherInputDetected;
 }
 
 static void updateActionStates() {
@@ -955,8 +870,6 @@ void UsbReportUpdater_UpdateActiveReports(void)
         EventVector_Set(EventVector_Postponer);
     }
     lastSomeonePostponing = currentSomeonePostponing;
-
-    updateHoldOtherInputState();
 }
 
 void justPreprocessInput(bool forcePostponer) {
