@@ -372,10 +372,10 @@ static void configureLatency(struct bt_conn *conn, latency_mode_t latencyMode) {
              }
             break;
         case LatencyMode_Idle: {
-                // i.e., at most 240ms windows
+                // i.e., at most 135ms windows
                 const struct bt_le_conn_param conn_params = BT_LE_CONN_PARAM_INIT(
                     6, 12,
-                    16,
+                    8,
                     SUPERVISION_TIMEOUT
                 );
                 setLatency(conn, &conn_params);
