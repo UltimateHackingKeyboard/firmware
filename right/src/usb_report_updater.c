@@ -771,7 +771,7 @@ static void updateActionStates() {
                     if (CurrentKeymap[ActiveLayer][slotId][keyId].isPartOfChord) {
                         chamber = Chords_GetChamberedChordAction(&chord, keyState);
                     }
-                    else if (chamber == ChordChamberType_Carrier) {
+                    if (chamber == ChordChamberType_Carrier) {
                         keyState->pressIsChord = true;
                         KeyHistory_RecordChordPress(chord);
                         actionCache[slotId][keyId].action = chord->action;

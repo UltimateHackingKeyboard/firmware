@@ -245,7 +245,7 @@ chord_resolution_t Chords_DetectChord(const chord_def_t **out_matchedChord, laye
     if (chamberedChord != NULL) {
         return ChordResolution_Failed;
     }
-    if (Cfg.Chords_MinimumIdleTime + KeyHistory_GetLastActivationTime() > CurrentPostponedTime) {
+    if (Cfg.Chords_MinimumIdleTime + KeyHistory_GetLastActivationTime() > Timer_GetCurrentTime()) {
         return ChordResolution_Failed;
     }
 
