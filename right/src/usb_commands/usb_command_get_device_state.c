@@ -6,6 +6,7 @@
 #include "keymap.h"
 #include "macros/core.h"
 #include "macros/status_buffer.h"
+#include "osd.h"
 #include "segment_display.h"
 #include "usb_commands/usb_command_get_device_state.h"
 #include "usb_protocol_handler.h"
@@ -94,6 +95,7 @@ void UsbCommand_GetKeyboardState(const uint8_t *GenericHidOutBuffer, uint8_t *Ge
     SetUsbTxBufferUint8(6, ActiveLayer | (ActiveLayer != LayerId_Base && !ActiveLayerHeld ? (1 << 7) : 0) ); // Active layer + most significant bit if layer is toggled
     SetUsbTxBufferUint8(7, Macros_ConsumeStatusCharDirtyFlag);
     SetUsbTxBufferUint8(8, CurrentKeymapIndex);
+    SetUsbTxBufferUint8(9, Osd_GetState());
 
     LastUsbGetKeyboardStateRequestTimestamp = Timer_GetCurrentTime();
 }

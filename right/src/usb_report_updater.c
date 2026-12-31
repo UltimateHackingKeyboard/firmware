@@ -45,6 +45,7 @@
 #include "led_manager.h"
 #include "power_mode.h"
 #include "oneshot.h"
+#include "osd.h"
 #include "trace.h"
 #include "hid/transport.h"
 
@@ -98,6 +99,7 @@ isr_life_times_t IsrLifeTimes;
 
 uint8_t InputModifiers;
 uint8_t InputModifiersPrevious;
+static secondary_role_t undecidedSecondaryRole;
 uint8_t OutputModifiers;
 bool SuppressMods = false;
 bool SuppressKeys = false;
@@ -223,6 +225,7 @@ static void handleEventInterrupts(key_state_t *keyState) {
     if(KeyState_ActivatedNow(keyState)) {
         Macros_SignalInterrupt();
         OneShot_SignalInterrupt();
+        Osd_SignalInterrupt();
         UsbReportUpdater_LastActivityTime = Timer_GetCurrentTime();
     }
 }
@@ -403,6 +406,7 @@ static void applyKeystroke(key_state_t *keyState, key_action_cached_t *cachedAct
             case SecondaryRoleState_DontKnowYet:
                 // Repeatedly trigger to keep Postponer in postponing mode until the driver decides.
                 EventVector_Set(EventVector_NativeActionsPostponing);
+                undecidedSecondaryRole = action->keystroke.secondaryRole;
                 return;
             case SecondaryRoleState_NoOp:
                 return;
@@ -728,6 +732,7 @@ static void handleLayerChanges() {
 static void updateActionStates() {
     uint8_t previousMods = NativeKeyboardReports.basic.modifiers | NativeKeyboardReports.inputModifiers;
     UsbReportUpdater_ResetKeyboardReports(&NativeKeyboardReports);
+    undecidedSecondaryRole = 0;
 
     Trace_Printc("w0");
     LayerSwitcher_ResetHolds();
@@ -810,6 +815,8 @@ static void updateActionStates() {
             }
         }
     }
+    Osd_SetPendingSecondaryRole(undecidedSecondaryRole);
+
     uint8_t currentMods = NativeKeyboardReports.basic.modifiers | NativeKeyboardReports.inputModifiers;
     if (currentMods != previousMods) {
         EventVector_Set(EventVector_SendUsbReports);

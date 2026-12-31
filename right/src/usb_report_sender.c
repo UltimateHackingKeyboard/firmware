@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include "usb_report_sender.h"
 #include "usb_report_updater.h"
+#include "osd.h"
 #include "usb_semaphore.h"
 #include "usb_scheduler.h"
 #include "hid/transport.h"
@@ -289,6 +290,7 @@ static void sendActiveReports(bool resending) {
         if (!resending && ret == 0) {
             UsbReportUpdater_LastActivityTime = Timer_GetCurrentTime();
             UsbReportUpdater_LastMouseActivityTime = Timer_GetCurrentTime();
+            Osd_SignalInterrupt();
         }
         usbReportsChangedByAnything |= !givenUp;
     }
@@ -412,6 +414,8 @@ void UsbReportSender_UpdateAndSendUsbReports(void)
             EventVector_Unset(EventVector_SendUsbReports | EventVector_ResendUsbReports);
         }
     }
+
+    Osd_UpdateTrigger();
 
     Trace_Printc("u7");
 
